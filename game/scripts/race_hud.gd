@@ -26,6 +26,8 @@ var player_index := 0
 ## Split-screen: drop the standings list and tutorial prompt, enlarge the rest.
 var compact := false
 var _scale := 1.0
+## Time trial: seconds behind (+) or ahead (-) of the ghost; NAN with no ghost.
+var ghost_delta := NAN
 
 func _ready() -> void:
 	for i in range(8):
@@ -93,11 +95,21 @@ func _draw() -> void:
 	var player: Dictionary = sim.racers[player_index]
 	var rank: int = sim.player_place(player_index)
 	var yellow := Color("ffdc53")
-	_race_text(Vector2(34, 111), str(rank), 108, yellow)
-	_race_text(Vector2(114, 103), "/8", 52, Color.WHITE)
-	_race_text(Vector2(40, 140), "POSITION", 16, Color("fff4d4"), 2)
+	var trial: bool = sim.racers.size() == 1
+	if trial:
+		_race_text(Vector2(36, 86), "TIME TRIAL", 46, yellow)
+		if is_nan(ghost_delta):
+			_race_text(Vector2(40, 124), "NO GHOST YET · SET THE PACE", 20, Color("fff4d4"), 2)
+		else:
+			var ahead := ghost_delta <= 0
+			_race_text(Vector2(40, 136), ("−%.2f" if ahead else "+%.2f") % absf(ghost_delta), 44, Color("74e89a") if ahead else Color("ff8a6b"))
+			_race_text(Vector2(160, 133), "VS GHOST", 20, Color("fff4d4"), 2)
+	else:
+		_race_text(Vector2(34, 111), str(rank), 108, yellow)
+		_race_text(Vector2(114, 103), "/%d" % sim.racers.size(), 52, Color.WHITE)
+		_race_text(Vector2(40, 140), "POSITION", 16, Color("fff4d4"), 2)
 	var order: Array[int] = sim.standings()
-	for j in range(0 if compact else order.size()):
+	for j in range(0 if compact or trial else order.size()):
 		var id: int = order[j]
 		var racer: Dictionary = sim.racers[id]
 		var ch := int(racer.character)
@@ -141,23 +153,24 @@ func _draw() -> void:
 			var hazard_position: Vector3 = _world.sample(float(hazard.distance), float(hazard.lane))
 			_draw_hazard_pin(_map(Vector2(hazard_position.x, hazard_position.z)), str(hazard.get("kind", "yarn")))
 	# Item wheel, made large enough to read at couch distance.
-	_anchor(0, 1)
-	var center := Vector2(111, 770)
-	draw_circle(center + Vector2(3, 4), 82, Color(0.01, 0.012, 0.018, 0.40))
-	draw_circle(center, 76, Color(0.018, 0.024, 0.04, 0.88))
-	draw_arc(center, 78, 0, TAU, 96, Color("332b27"), 8, true)
-	draw_arc(center, 76, -PI * .85, PI * .45, 72, Color("bcb6a9"), 3, true)
-	draw_arc(center, 68, 0, TAU, 96, Color("243740"), 7, true)
-	draw_arc(center, 68, -PI * .8, PI * 1.20, 96, Color("60c8e8"), 3, true)
-	draw_arc(center, 64, -PI * .85, -PI * .35, 32, Color("dcfaff"), 2, true)
-	_draw_item(center, str(player.item))
-	_keycap(Vector2(168, 821), "X" if using_controller else (["E", ","][player_index] if compact else "E"))
-	_text(Vector2(42, 873), "ITEM", 19, Color.WHITE)
-	if float(player.shield) > 0:
-		_text(Vector2(50, 674), "SHIELD %.0fs" % ceilf(float(player.shield)), 21, Color("91efff"))
+	if not trial:
+		_anchor(0, 1)
+		var center := Vector2(111, 770)
+		draw_circle(center + Vector2(3, 4), 82, Color(0.01, 0.012, 0.018, 0.40))
+		draw_circle(center, 76, Color(0.018, 0.024, 0.04, 0.88))
+		draw_arc(center, 78, 0, TAU, 96, Color("332b27"), 8, true)
+		draw_arc(center, 76, -PI * .85, PI * .45, 72, Color("bcb6a9"), 3, true)
+		draw_arc(center, 68, 0, TAU, 96, Color("243740"), 7, true)
+		draw_arc(center, 68, -PI * .8, PI * 1.20, 96, Color("60c8e8"), 3, true)
+		draw_arc(center, 64, -PI * .85, -PI * .35, 32, Color("dcfaff"), 2, true)
+		_draw_item(center, str(player.item))
+		_keycap(Vector2(168, 821), "X" if using_controller else (["E", ","][player_index] if compact else "E"))
+		_text(Vector2(42, 873), "ITEM", 19, Color.WHITE)
+		if float(player.shield) > 0:
+			_text(Vector2(50, 674), "SHIELD %.0fs" % ceilf(float(player.shield)), 21, Color("91efff"))
 	# Speedometer sweep.
 	_anchor(1, 1)
-	center = Vector2(1306, 798)
+	var center := Vector2(1306, 798)
 	draw_circle(center, 103, Color(0.045, 0.035, 0.029, 0.76))
 	draw_arc(center, 108, PI * .88, PI * 2.12, 110, Color("352a25"), 13, true)
 	draw_arc(center, 106, PI * .88, PI * 2.12, 110, Color("c9baa7"), 7, true)

@@ -2,6 +2,7 @@ extends Control
 ## Responsive, fully interactive clubhouse menus. Every label and button is native UI.
 signal start_race(character_index: int, course_index: int)
 signal start_cup(character_index: int, cup_index: int)
+signal start_trial(character_index: int, course_index: int)
 signal quit_requested
 signal settings_changed(values: Dictionary)
 
@@ -494,6 +495,11 @@ func show_tracks() -> void:
 		if trophy >= 1 and trophy <= 3:
 			var medal := _panel(tab, Rect2(152, 13, 18, 18), PLACE_COLORS[trophy - 1], INK, 2, 9)
 			medal.name = "Trophy"
+	var trial_button := _button(_stage, "TIME TRIAL", Rect2(1196, 132, 206, 44), _launch_trial)
+	trial_button.name = "TimeTrial"
+	trial_button.focus_mode = Control.FOCUS_NONE
+	trial_button.tooltip_text = "Solo run against the ghost of your best lap time"
+	trial_button.add_theme_font_size_override("font_size", 20)
 	var tracks := Data.cup_tracks(cup)
 	for slot in range(3):
 		var course: int = tracks[slot]
@@ -635,6 +641,12 @@ func _launch() -> void:
 	if not _cup_open(selected_course / 3): return
 	screen = "loading"
 	start_race.emit(selected_character, selected_course)
+
+func _launch_trial() -> void:
+	if screen != "tracks" or not _cup_open(selected_course / 3):
+		return
+	screen = "loading"
+	start_trial.emit(selected_character, selected_course)
 
 func _launch_cup() -> void:
 	if screen != "tracks":

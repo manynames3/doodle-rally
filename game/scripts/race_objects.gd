@@ -57,7 +57,7 @@ func build(world: Node3D, sim: RefCounted) -> void:
 			for side in [-1, 1]:
 				var bar := _cube(pad, Vector3(side * 1.0, .06, float(z) * 1.35 - 2.0), Vector3(2.7, .05, .27), _material("boost", Color("69e5ff"), true))
 				bar.rotation.y = float(side) * .40
-	for i in range(8):
+	for i in range(sim.racers.size()):
 		var shield := MeshInstance3D.new()
 		var mesh := SphereMesh.new()
 		mesh.radius = 2.4

@@ -27,7 +27,8 @@ var world: Node3D
 var _rng := RandomNumberGenerator.new()
 var _hazard_serial := 0
 
-func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "cats", second_character: int = -1) -> void:
+## rivals = 0 is a time trial: one racer, no item boxes.
+func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "cats", second_character: int = -1, rivals: int = 7) -> void:
 	world = track
 	track_length = float(world.length)
 	road_half = float(world.road_width) * 0.5
@@ -47,10 +48,10 @@ func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "
 	var roster: Array[int] = [character]
 	if humans == 2: roster.append(second_character)
 	for id in range(8):
-		if id not in roster: roster.append(id)
+		if id not in roster and roster.size() < humans + clampi(rivals, 0, 7): roster.append(id)
 	# Player two starts beside player one on the back row.
 	var grid: Array = [6, 7, 0, 1, 2, 3, 4, 5] if humans == 2 else [6, 0, 1, 2, 3, 4, 5, 7]
-	for i in range(8):
+	for i in range(roster.size()):
 		var grid_slot: int = grid[i]
 		var d := -8.0 - float(grid_slot / 2) * 7.0
 		racers.append({"character": roster[i], "distance": d, "lane": -3.2 if grid_slot % 2 == 0 else 3.2,
@@ -60,7 +61,7 @@ func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "
 			"lap": 1, "last_lap_at": 0.0, "lap_time": 0.0, "best_lap": -1.0,
 			"ai_item_time": 3.0 + i * 1.7, "pad_cooldown": 0.0, "bump_cooldown": 0.0,
 			"position": Vector3.ZERO, "yaw": 0.0, "coins": 0})
-	for spot in world.item_spots:
+	for spot in (world.item_spots if rivals > 0 else []):
 		pickups.append({"distance": float(spot.distance), "lane": float(spot.lane), "cooldown": 0.0})
 	_update_transforms()
 	snap_interpolation()

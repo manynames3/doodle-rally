@@ -60,6 +60,12 @@ var _graphics_window_size := Vector2i.ZERO
 var cup_points: Dictionary = {}
 var cup_race := -1
 var cup := 0
+# Time trial: a solo run against the saved ghost of your best run.
+var trial := false
+var _ghost_run := PackedFloat32Array()
+var _ghost: Dictionary = {}
+var _ghost_kart: Node3D
+var _ghost_cursor := 0
 var startup_splash: CanvasLayer
 
 func _ready() -> void:
@@ -86,6 +92,7 @@ func _ready() -> void:
 	menu.selected_mode = preferences.selected_mode
 	menu.start_race.connect(_start_single_race)
 	menu.start_cup.connect(_start_cup)
+	menu.start_trial.connect(_start_trial)
 	menu.quit_requested.connect(func(): get_tree().quit())
 	menu.settings_changed.connect(_settings_changed)
 	if _qa and _arg("--qa-screen") not in ["splash", "startup"]:
@@ -177,15 +184,23 @@ func _settings_changed(values: Dictionary) -> void:
 	preferences.save_data()
 
 func _start_single_race(chosen_character: int, chosen_course: int) -> void:
+	trial = false
 	cup_race = -1
 	cup_points.clear()
 	_start_race(chosen_character, chosen_course)
 
 func _start_cup(chosen_character: int, chosen_cup: int = 0) -> void:
 	cup = clampi(chosen_cup, 0, Data.CUPS.size() - 1)
+	trial = false
 	cup_race = 0
 	cup_points.clear()
 	_start_race(chosen_character, Data.cup_tracks(cup)[0])
+
+func _start_trial(chosen_character: int, chosen_course: int) -> void:
+	trial = true
+	cup_race = -1
+	cup_points.clear()
+	_start_race(chosen_character, chosen_course)
 
 func _cup_standings() -> Array:
 	var order: Array = cup_points.keys()
@@ -218,17 +233,28 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 	world = load("res://scripts/track_world.gd").new()
 	race_root.add_child(world)
 	world.build(course, racer_mode)
-	players = 2 if menu.players == 2 else 1
+	players = 2 if menu.players == 2 and not trial else 1
 	_build_views()
 	_apply_race_graphics()
 	world.set_animations_enabled(not bool(preferences.values.reduced_motion))
 	sim = Sim.new()
-	sim.setup(world, character, int(preferences.values.difficulty), racer_mode, menu.second_character if players == 2 else -1)
+	sim.setup(world, character, int(preferences.values.difficulty), racer_mode, menu.second_character if players == 2 else -1, 0 if trial else 7)
 	for r in sim.racers:
 		var kart: Node3D = load("res://scripts/kart_visual.gd").new()
 		race_root.add_child(kart)
 		kart.build(int(r.character), racer_mode)
 		karts.append(kart)
+	_ghost_run.clear()
+	_ghost_cursor = 0
+	_ghost = preferences.load_ghost(course, racer_mode) if trial else {}
+	if not _ghost.is_empty():
+		_ghost_kart = load("res://scripts/kart_visual.gd").new()
+		_ghost_kart.name = "Ghost"
+		race_root.add_child(_ghost_kart)
+		_ghost_kart.build(int(_ghost.character), racer_mode)
+		for node in _ghost_kart.find_children("*", "GeometryInstance3D", true, false):
+			(node as GeometryInstance3D).transparency = 0.6
+			(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	objects = Objects.new()
 	race_root.add_child(objects)
 	objects.build(world, sim)
@@ -398,6 +424,7 @@ func _physics_process(dt: float) -> void:
 		countdown = maxf(-2, countdown - dt)
 		if players == 1: sim.tick(dt, _controls())
 		else: sim.tick(dt, _controls_for(0), _controls_for(1))
+		if trial: _record_trial_tick()
 		for event in sim.drain_events():
 			var kind := str(event.kind)
 			if kind == "projectile": objects.launch_fish(int(event.from), int(event.to))
@@ -427,6 +454,7 @@ func _process(dt: float) -> void:
 			_qa_drive_elapsed += dt
 			if _qa_drive_elapsed > 2.0: _qa_frame_times.append(dt * 1000.0)
 		_update_karts(dt, clampf(Engine.get_physics_interpolation_fraction(), 0, 1))
+		_update_ghost(clampf(Engine.get_physics_interpolation_fraction(), 0, 1))
 		_update_camera(dt)
 
 func _controls() -> Dictionary:
@@ -485,6 +513,36 @@ func _looking_back(player: int) -> bool:
 	if players == 1: return Input.is_action_pressed("r_look")
 	var pad := _pad_for(player)
 	return Input.is_action_pressed("p%d_look" % (player + 1)) or (pad >= 0 and Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_STICK))
+
+## One ghost sample per physics tick: distance, lane, heading and hop height.
+func _record_trial_tick() -> void:
+	var r: Dictionary = sim.racers[0]
+	if float(r.finish_time) < 0 and _ghost_run.size() < Prefs.GHOST_MAX_SAMPLES:
+		_ghost_run.append_array(PackedFloat32Array([float(r.distance), float(r.lane), float(r.angle), float(r.hop)]))
+	if _ghost.is_empty(): return
+	# Gap = our time now minus the ghost's time when it reached this distance.
+	var samples: PackedFloat32Array = _ghost.samples
+	var count := samples.size() / 4
+	var distance := float(r.distance)
+	while _ghost_cursor < count - 1 and samples[_ghost_cursor * 4] < distance: _ghost_cursor += 1
+	if samples[_ghost_cursor * 4] >= distance: hud.ghost_delta = float(sim.race_time) - float(_ghost_cursor + 1) / Prefs.GHOST_RATE
+
+func _update_ghost(interpolation: float) -> void:
+	if not is_instance_valid(_ghost_kart): return
+	var samples: PackedFloat32Array = _ghost.samples
+	var count := samples.size() / 4
+	var at := float(sim.race_time) * Prefs.GHOST_RATE - 1.0 + interpolation
+	var a := clampi(floori(at), 0, count - 1)
+	var b := mini(a + 1, count - 1)
+	var t := clampf(at - floorf(at), 0, 1)
+	_ghost_kart.visible = at < float(count)
+	var distance := lerpf(samples[a * 4], samples[b * 4], t)
+	var lane := lerpf(samples[a * 4 + 1], samples[b * 4 + 1], t)
+	var angle := lerp_angle(samples[a * 4 + 2], samples[b * 4 + 2], t)
+	var hop := lerpf(samples[a * 4 + 3], samples[b * 4 + 3], t)
+	_ghost_kart.transform = Transform3D(world.frame(distance).rotated(Vector3.UP, -angle), world.sample(distance, lane) + Vector3.UP * hop)
+	var speed := (samples[b * 4] - samples[a * 4]) * Prefs.GHOST_RATE
+	_ghost_kart.animate(get_process_delta_time(), speed, 0.0, 0.0, false)
 
 func _update_karts(dt: float, interpolation: float = 1.0) -> void:
 	for i in range(karts.size()):
@@ -580,9 +638,27 @@ func _resume() -> void:
 	sound.update_engine(float(sim.racers[0].speed), true, false)
 	if hud: hud.pause_button.release_focus()
 
+func _show_trial_results() -> void:
+	var r: Dictionary = sim.racers[0]
+	var seconds := float(r.finish_time)
+	var previous := preferences.trial_best(course, racer_mode)
+	var record := preferences.record_trial(course, seconds, character, _ghost_run, racer_mode)
+	var box := _overlay_box("NEW TRIAL RECORD!" if record else "TIME TRIAL", "%s  ·  %s" % [Data.COURSES[course], Data.time_string(seconds)], 660)
+	_add_label(box, "Best lap  %s" % Data.time_string(float(r.best_lap)), 24, Color("efe6cf"))
+	if record:
+		_add_label(box, "Ghost saved. Race it next time." if previous < 0 else "%.2f s faster. Your new ghost is saved." % (previous - seconds), 22, Color("7fe8a0"))
+	else:
+		_add_label(box, "Record  %s   ·   %.2f s off the pace" % [Data.time_string(previous), seconds - previous], 22, Color("ffdc64"))
+	_add_button(box, "Try again", func(): _start_race(character, course), true)
+	_add_button(box, "Choose track", _back_to_tracks)
+	_add_button(box, "Intro menu", _back_to_title)
+
 func _show_results() -> void:
 	state = "results"
 	sound.update_engine(0, false)
+	if trial:
+		_show_trial_results()
+		return
 	var seconds := float(sim.racers[0].finish_time)
 	var difficulty := int(preferences.values.difficulty)
 	var rank: int = sim.player_place()
@@ -656,6 +732,7 @@ func _next_cup_race() -> void:
 	await _start_race(character, Data.cup_tracks(cup)[cup_race])
 
 func _back_to_tracks() -> void:
+	trial = false
 	cup_race = -1
 	_clear_overlay()
 	_clear_race()
@@ -665,6 +742,7 @@ func _back_to_tracks() -> void:
 	sound.play_theme(1)
 
 func _back_to_title() -> void:
+	trial = false
 	cup_race = -1
 	_clear_overlay()
 	_clear_race()
@@ -702,6 +780,8 @@ func _clear_race() -> void:
 	_camera_aim = [Vector3.ZERO, Vector3.ZERO]
 	_pad_previous = [{}, {}]
 	karts.clear()
+	_ghost_kart = null
+	_ghost = {}
 	sim = null
 
 func _clear_overlay() -> void:
@@ -795,6 +875,7 @@ func _qa_run() -> void:
 	menu.selected_character = clampi(int(_arg("--qa-character", "0")), 0, 7)
 	menu.players = clampi(int(_arg("--qa-players", "1")), 1, 2)
 	menu.second_character = 1 if menu.selected_character != 1 else 2
+	trial = "--qa-trial" in OS.get_cmdline_user_args()
 	if screen in ["race", "drive"] and not _arg("--qa-cup").is_empty(): cup_race = clampi(int(_arg("--qa-cup")), 0, 2)
 	preferences.values.difficulty = clampi(int(_arg("--qa-difficulty", "2")),2,4)
 	menu.preferences.difficulty = preferences.values.difficulty
@@ -810,7 +891,7 @@ func _qa_run() -> void:
 		countdown = -2
 		state = "racing"
 		var distance := float(_arg("--qa-distance", "65"))
-		for i in range(8):
+		for i in range(sim.racers.size()):
 			var r: Dictionary = sim.racers[i]
 			r.distance = distance + ([0, 16, 25, 8, 11, 39, 32, -14][i] as float)
 			r.lane = [-1.0, 3.5, -3.0, -5.4, 5.4, 0.0, 4.0, 2.0][i]

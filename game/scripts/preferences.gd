@@ -8,6 +8,10 @@ const CUPS := 4
 var trophies: Dictionary = {}
 # Best finishing place per "mode_track_difficulty" key.
 var places: Dictionary = {}
+# Best time-trial time per "mode_track" key; its ghost is saved beside it.
+var trial_records: Dictionary = {}
+const GHOST_RATE := 60
+const GHOST_MAX_SAMPLES := 4 * 60 * 900
 var selected_character := 0
 var selected_course := 1
 var selected_mode := "cats"
@@ -40,6 +44,10 @@ func load_data() -> void:
 				var value: Variant = config.get_value("records", key, -1.0)
 				if (value is float or value is int) and is_finite(float(value)) and float(value) > 0:
 					records[key] = float(value)
+				if difficulty == 2:
+					var trial_key := "%s_%d" % [mode, course]
+					var trial: Variant = config.get_value("trial", trial_key, -1.0)
+					if (trial is float or trial is int) and is_finite(float(trial)) and float(trial) > 0: trial_records[trial_key] = float(trial)
 				var place: Variant = config.get_value("places", key, 0)
 				if place is int and place >= 1 and place <= 8: places[key] = place
 			for cup in range(CUPS):
@@ -54,6 +62,7 @@ func save_data() -> bool:
 	for key in records: config.set_value("records", key, records[key])
 	for key in places: config.set_value("places", key, places[key])
 	for key in trophies: config.set_value("trophies", key, trophies[key])
+	for key in trial_records: config.set_value("trial", key, trial_records[key])
 	config.set_value("racer", "character", selected_character)
 	config.set_value("racer", "course", selected_course)
 	config.set_value("racer", "mode", selected_mode)
@@ -110,3 +119,35 @@ func cup_unlocked(cup: int, mode: String = "cats") -> bool:
 
 func track_unlocked(course: int, mode: String = "cats") -> bool:
 	return cup_unlocked(course / 3, mode)
+
+func trial_best(course: int, mode: String = "cats") -> float:
+	return float(trial_records.get("%s_%d" % [mode, course], -1.0))
+
+## Saves a faster time-trial run and its ghost. Returns true when it improved.
+func record_trial(course: int, seconds: float, character: int, samples: PackedFloat32Array, mode: String = "cats") -> bool:
+	if course < 0 or course >= TRACKS or not is_finite(seconds) or seconds <= 0: return false
+	var key := "%s_%d" % [mode, course]
+	if seconds >= float(trial_records.get(key, INF)): return false
+	trial_records[key] = seconds
+	if enabled and samples.size() <= GHOST_MAX_SAMPLES:
+		var file := FileAccess.open(_ghost_path(course, mode), FileAccess.WRITE)
+		if file: file.store_var({"character": character, "time": seconds, "samples": samples})
+	save_data()
+	return true
+
+## The saved ghost run, or an empty dictionary. Every field is checked, since
+## the file lives in the user's folder and could be damaged or edited.
+func load_ghost(course: int, mode: String = "cats") -> Dictionary:
+	if not enabled or not FileAccess.file_exists(_ghost_path(course, mode)): return {}
+	var file := FileAccess.open(_ghost_path(course, mode), FileAccess.READ)
+	if file == null: return {}
+	var data: Variant = file.get_var(false)
+	if not data is Dictionary: return {}
+	var samples: Variant = data.get("samples")
+	var character: Variant = data.get("character")
+	if not samples is PackedFloat32Array or not character is int: return {}
+	if samples.size() < 8 or samples.size() % 4 != 0 or samples.size() > GHOST_MAX_SAMPLES or character < 0 or character > 7: return {}
+	return {"character": character, "samples": samples}
+
+func _ghost_path(course: int, mode: String) -> String:
+	return file_path.get_base_dir().path_join("ghost_%s_%d.bin" % [mode, course])

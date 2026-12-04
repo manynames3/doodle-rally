@@ -89,4 +89,18 @@ func _initialize() -> void:
 	print("SPLIT_RACE p1=", snappedf(float(duel.racers[0].finish_time), 0.1), " p2=", snappedf(float(duel.racers[1].finish_time), 0.1), " events=", tagged)
 	root.remove_child(duel_world)
 	duel_world.free()
+	var trial_world: Node3D = script.new()
+	root.add_child(trial_world)
+	trial_world.build(4, "cats")
+	var trial = Sim.new()
+	trial.setup(trial_world, 2, 2, "cats", -1, 0)
+	assert(trial.racers.size() == 1 and trial.pickups.is_empty(), "Time trial has one racer and no item boxes")
+	for step in range(60 * 300):
+		var r: Dictionary = trial.racers[0]
+		trial.tick(1.0 / 60.0, {"steer": clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1), "throttle": 1.0})
+		if trial.finished: break
+	assert(trial.finished and trial.player_place() == 1, "A time trial finishes")
+	print("TRIAL_RACE time=", snappedf(float(trial.racers[0].finish_time), 0.1))
+	root.remove_child(trial_world)
+	trial_world.free()
 	quit()
