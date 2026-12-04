@@ -7,7 +7,10 @@ var road_width: float = 18.0
 var curve: Curve3D
 var item_spots: Array[Dictionary] = []
 var boost_spots: Array[Dictionary] = []
-var _course: int = 1
+var _course: int = 1  # scenery theme: 0 desk, 1 quarry, 2 neon city
+var _track: int = 1
+var _layout: int = 0
+var _reverse: bool = false
 var _mode: String = "cats"
 var _rng := RandomNumberGenerator.new()
 var _materials: Dictionary = {}
@@ -21,15 +24,38 @@ var _elapsed: float = 0.0
 var _road_points: PackedVector3Array = PackedVector3Array()
 const DESKTOP_DECK_TOP: float = 2.8
 const DESKTOP_SHEET_TOP: float = 3.0
+const Data = preload("res://scripts/rally_data.gd")
+# Road control points per layout, before the theme's height profile is applied.
+# Layouts were checked offline: no turn tighter than 20 m radius, no two road
+# parts within 60 m of each other, and clear of the fixed landmarks.
+const LAYOUTS := [
+	[Vector3(-70, 30, 180), Vector3(-70, 30, 65), Vector3(-73, 33, -62), Vector3(-134, 46, -147), Vector3(-113, 61, -246), Vector3(14, 66, -276), Vector3(125, 56, -222), Vector3(154, 44, -117), Vector3(104, 35, -26), Vector3(175, 29, 59), Vector3(140, 29, 172), Vector3(46, 30, 241), Vector3(-40, 30, 242)],
+	[Vector3(-60, 30, 190), Vector3(-60, 31, 80), Vector3(-50, 38, -10), Vector3(-120, 48, -60), Vector3(-165, 56, -150), Vector3(-110, 63, -235), Vector3(-10, 64, -215), Vector3(60, 60, -265), Vector3(150, 52, -215), Vector3(160, 44, -120), Vector3(110, 38, -50), Vector3(180, 32, 15), Vector3(205, 30, 100), Vector3(140, 29, 185), Vector3(50, 30, 240), Vector3(-30, 30, 255)],
+	[Vector3(-80, 30, 160), Vector3(-80, 32, 40), Vector3(-70, 40, -80), Vector3(-160, 50, -130), Vector3(-190, 58, -220), Vector3(-90, 62, -262), Vector3(50, 64, -245), Vector3(180, 56, -185), Vector3(195, 46, -90), Vector3(140, 40, -10), Vector3(150, 34, 80), Vector3(200, 31, 170), Vector3(120, 30, 245), Vector3(10, 30, 250), Vector3(-50, 30, 225)]]
 
 
-func build(course_index: int, mode: String = "cats") -> void:
+## Planar road outline for a track (x, z), used by menus to draw its map.
+static func outline(track: int) -> PackedVector2Array:
+	var points: Array = LAYOUTS[Data.LAYOUT[track]].duplicate()
+	if Data.REVERSED[track]:
+		points.reverse()
+		points.push_front(points.pop_back())
+	var out := PackedVector2Array()
+	for p: Vector3 in points: out.append(Vector2(p.x, p.z))
+	return out
+
+
+func build(track: int, mode: String = "cats") -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	_course = clampi(course_index, 0, 2)
+	_track = clampi(track, 0, Data.TRACK_COUNT - 1)
+	_course = Data.THEME[_track]
+	_layout = Data.LAYOUT[_track]
+	_reverse = Data.REVERSED[_track]
 	_mode = mode
-	_rng.seed = 90817 + _course * 911
+	# The original three tracks keep their exact scenery seed.
+	_rng.seed = 90817 + _course * 911 + _layout * 53 + (7 if _reverse else 0)
 	_materials.clear()
 	_batches.clear()
 	_waterfalls.clear()
@@ -82,14 +108,13 @@ func frame(distance: float) -> Basis:
 func _make_curve() -> void:
 	curve = Curve3D.new()
 	curve.bake_interval = 1.5
-	var points: Array[Vector3] = [
-		Vector3(-70, 30, 180), Vector3(-70, 30, 65),
-		Vector3(-73, 33, -62), Vector3(-134, 46, -147),
-		Vector3(-113, 61, -246), Vector3(14, 66, -276),
-		Vector3(125, 56, -222), Vector3(154, 44, -117),
-		Vector3(104, 35, -26), Vector3(175, 29, 59),
-		Vector3(140, 29, 172), Vector3(46, 30, 241),
-		Vector3(-40, 30, 242)]
+	var points: Array[Vector3] = []
+	points.assign(LAYOUTS[_layout])
+	if _reverse:
+		# Same road driven the other way, still starting at the first point. Gates,
+		# signs and bridges follow the curve's frame, so they turn round with it.
+		points.reverse()
+		points.push_front(points.pop_back())
 	for i in range(points.size()):
 		points[i].x *= 0.9
 		points[i].z *= 0.9
@@ -432,6 +457,7 @@ func _quarry() -> void:
 		_stamp("ridge_snow", p, Vector3(280, h, 290), _mat("snow", Color("d1dfe3")), Basis.from_euler(Vector3(0, angle, 0)))
 	# Close, stepped interior mesas make waterfalls part of the first vista.
 	for mesa in [Vector3(0, 102, -118), Vector3(53, 69, 68), Vector3(-178, 83, -20)]:
+		if not _clear_of_road(mesa, 55): continue
 		var height: float = mesa.y + 20.0
 		_stamp("rock", Vector3(mesa.x, (mesa.y - 20.0) * 0.5, mesa.z), Vector3(61, height, 66), rock_mats[1])
 		_stamp("rock", mesa - Vector3.UP * 0.5, Vector3(36, 2.2, 38), grass)
@@ -829,23 +855,25 @@ func _desktop() -> void:
 	# in the supplied Dojo illustration, without putting another road behind the
 	# playable course.
 	_dojo_mountain_horizon()
-	_stamp("box", Vector3(-260, 14, -322), Vector3(180, 9, 125), _mat("laptop_shell", Color("687a91")))
-	_stamp("box", Vector3(-260, 64, -369), Vector3(180, 104, 7), _mat("laptop_shell", Color("687a91")), Basis.from_euler(Vector3(-0.12, 0, 0)))
-	_stamp("box", Vector3(-260, 66, -363), Vector3(163, 88, 1), _mat("laptop_screen", Color("e4e9e4"), 0.7, 0, 0.2))
-	_label("/\\_/\\\n( o.o )\nDOODLE CLUB", Vector3(-260, 65, -361), Basis.IDENTITY, 0.22, Color("354959"))
-	for row in range(4):
-		for col in range(13):
-			_stamp("box", Vector3(-329 + col * 11.5, 19, -332 + row * 13.5), Vector3(8.5, 1.4, 8.0), _mat("keys", Color("253443")))
-	_mug(Vector3(-7, 3, -145), 1.25, Color("f4e7c6"), "GOOD IDEAS\nMEOW")
-	_mug(Vector3(270, 3, 110), 1.1, Color("b8dce4"), "FUELED BY\nTREATS")
-	_mug(Vector3(-205, 3, 130), 0.8, Color("e6b5ac"), "RACE.\nCREATE.")
+	# Fixed desk props are skipped on any layout whose road would run through them.
+	if _clear_of_road(Vector3(-260, 0, -345), 110):
+		_stamp("box", Vector3(-260, 14, -322), Vector3(180, 9, 125), _mat("laptop_shell", Color("687a91")))
+		_stamp("box", Vector3(-260, 64, -369), Vector3(180, 104, 7), _mat("laptop_shell", Color("687a91")), Basis.from_euler(Vector3(-0.12, 0, 0)))
+		_stamp("box", Vector3(-260, 66, -363), Vector3(163, 88, 1), _mat("laptop_screen", Color("e4e9e4"), 0.7, 0, 0.2))
+		_label("/\\_/\\\n( o.o )\nDOODLE CLUB", Vector3(-260, 65, -361), Basis.IDENTITY, 0.22, Color("354959"))
+		for row in range(4):
+			for col in range(13):
+				_stamp("box", Vector3(-329 + col * 11.5, 19, -332 + row * 13.5), Vector3(8.5, 1.4, 8.0), _mat("keys", Color("253443")))
+	if _clear_of_road(Vector3(-7, 0, -145), 25): _mug(Vector3(-7, 3, -145), 1.25, Color("f4e7c6"), "GOOD IDEAS\nMEOW")
+	if _clear_of_road(Vector3(270, 0, 110), 25): _mug(Vector3(270, 3, 110), 1.1, Color("b8dce4"), "FUELED BY\nTREATS")
+	if _clear_of_road(Vector3(-205, 0, 130), 25): _mug(Vector3(-205, 3, 130), 0.8, Color("e6b5ac"), "RACE.\nCREATE.")
 	_pencil_pit(length * 0.205, 43.0)
 	for i in range(11):
 		var p := Vector3(300 + _rng.randf_range(-15, 15), 3, -295 + i * 6)
-		_pencil(p, 75, 0.3, i)
+		if _clear_of_road(p, 40): _pencil(p, 75, 0.3, i)
 	for i in range(7):
 		var p := Vector3(-310, 7 + i * 12.0, 230)
-		_book_stack(p, 1, 1.8, sin(i) * 0.16)
+		if _clear_of_road(p, 30): _book_stack(p, 1, 1.8, sin(i) * 0.16)
 	for i in range(8):
 		# A few chunky erasers read as playful props without a field of shallow
 		# edges that crawl in the chase camera.
@@ -1182,6 +1210,10 @@ func _label(text: String, p: Vector3, basis: Basis, pixel_size: float, color: Co
 	label.shaded = false
 	label.transform = Transform3D(basis, p)
 	add_child(label)
+
+
+func _clear_of_road(p: Vector3, radius: float) -> bool:
+	return _distance_to_road(p) > radius
 
 
 func _distance_to_road(p: Vector3) -> float:

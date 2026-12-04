@@ -29,7 +29,7 @@ def run(case):
     difficulty = 4 if name in ("track_hard", "quarry_hard") else 2
     cmd = ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24", *LAUNCH, "--rendering-driver", "vulkan", "--audio-driver", "Dummy",
            "--resolution", "1280x800", "--", "--qa", "--qa-screen=" + screen, "--qa-mode=" + mode, "--qa-course=%d" % course,
-           "--qa-character=%d" % character, "--qa-difficulty=%d" % difficulty, "--qa-distance=65", "--qa-output=%s/%s.png" % (OUT, name), "--qa-quit"]
+           "--qa-character=%d" % character, "--qa-difficulty=%d" % difficulty, "--qa-distance=%d" % (420 if name.endswith(("esses_race", "pass_race", "switchback_race", "note_race", "sweep_race", "drift_race", "rewind_race")) else 65), "--qa-output=%s/%s.png" % (OUT, name), "--qa-quit"]
     if name == "mak_doong_garage_boost": cmd.append("--qa-garage-phase=3.2")
     if name == "zizi_garage_brake": cmd.append("--qa-garage-phase=4.2")
     items = {"purrquake_race": "purrquake", "pawfect_parry_race": "paw_parry", "feather_fan_race": "feather_fan", "treat_trail_race": "treat_trail"}

@@ -655,7 +655,7 @@ func _test_preferences() -> void:
 	_expect(prefs.best(1, 4, "cats") < 0 and prefs.best(1, 3, "minecraft") < 0, "unused difficulty and mode combinations stay empty")
 	for invalid: float in [0.0, -1.0, INF, -INF, NAN]:
 		_expect(not prefs.record(0, 2, invalid, "cats"), "reject invalid race time %s" % invalid)
-	_expect(not prefs.record(-1, 2, 50, "cats") and not prefs.record(3, 2, 50, "cats"), "reject out-of-range course records")
+	_expect(not prefs.record(-1, 2, 50, "cats") and not prefs.record(12, 2, 50, "cats"), "reject out-of-range course records")
 	_expect(not prefs.record(0, 1, 50, "cats") and not prefs.record(0, 5, 50, "cats"), "reject out-of-range difficulty records")
 	_expect(not prefs.record(0, 2, 50, "unknown"), "reject unknown game-mode records")
 	prefs.selected_character = 5

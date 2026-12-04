@@ -1,7 +1,7 @@
 extends Control
 ## Responsive, fully interactive clubhouse menus. Every label and button is native UI.
 signal start_race(character_index: int, course_index: int)
-signal start_cup(character_index: int)
+signal start_cup(character_index: int, cup_index: int)
 signal quit_requested
 signal settings_changed(values: Dictionary)
 
@@ -41,6 +41,14 @@ var _selection_detail: Label
 var _elapsed := 0.0
 var _navigation_axis := 0
 var _markers: Array[Control] = []
+## The saved preferences object (records, places, trophies). Null in menu-only
+## tests, which treats every cup as open and shows no medals.
+var progress: RefCounted
+const TrackWorld = preload("res://scripts/track_world.gd")
+const THEME_ART := ["course_dojo.png", "course_quarry.png", "course_glitch.png"]
+const THEME_COLORS := [Color("54d5ff"), Color("ffdc5f"), Color("e476ff")]
+const THEME_LABELS := ["CREATIVE CIRCUIT", "ALPINE ADVENTURE", "NEON NIGHT RIDE"]
+const PLACE_COLORS := [Color("ffd54a"), Color("d9e2e8"), Color("e09a5a")]
 var _transition: Tween
 
 func _ready() -> void:
@@ -432,35 +440,56 @@ func _choose_character(character: int) -> void:
 
 func show_tracks() -> void:
 	_reset("tracks")
-	_header("Choose your track", "Block Racers • Same tracks. Blocky racers." if selected_mode == "minecraft" else "Same cats. New adventures.")
-	var filenames := ["course_dojo.png", "course_quarry.png", "course_glitch.png"]
-	var colors := [Color("54d5ff"), Color("ffdc5f"), Color("e476ff")]
-	for course in range(3):
+	_header("Choose your track", "")
+	var cup := selected_course / 3
+	for index in range(Data.CUPS.size()):
+		var open := _cup_open(index)
+		var tab := _button(_stage, str(Data.CUPS[index]), Rect2(440 + index * 188, 132, 178, 44), _choose_cup.bind(index), index == cup)
+		tab.name = "CupTab_" + str(index)
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.add_theme_font_size_override("font_size", 20)
+		if not open: tab.modulate = Color(1, 1, 1, 0.5)
+		var trophy := _trophy_place(index)
+		if trophy >= 1 and trophy <= 3:
+			var medal := _panel(tab, Rect2(152, 13, 18, 18), PLACE_COLORS[trophy - 1], INK, 2, 9)
+			medal.name = "Trophy"
+	var tracks := Data.cup_tracks(cup)
+	for slot in range(3):
+		var course: int = tracks[slot]
+		var theme: int = Data.THEME[course]
 		var card := Button.new()
 		card.name = "Track_" + str(course)
-		card.position = Vector2(65 + course*443,198)
+		card.position = Vector2(65 + slot*443,198)
 		card.size = Vector2(424, 414)
 		card.focus_mode = Control.FOCUS_NONE
 		card.clip_contents = false
 		card.add_theme_stylebox_override("normal", _style(Color("161e29"), Color("718080"), 3, 13))
-		card.add_theme_stylebox_override("hover", _style(Color("263242"), colors[course], 4, 13))
-		card.add_theme_stylebox_override("pressed", _style(Color("263242"), colors[course], 5, 13))
+		card.add_theme_stylebox_override("hover", _style(Color("263242"), THEME_COLORS[theme], 4, 13))
+		card.add_theme_stylebox_override("pressed", _style(Color("263242"), THEME_COLORS[theme], 5, 13))
 		card.pressed.connect(_choose_course.bind(course))
 		_stage.add_child(card)
 		_cards.append(card)
 		var art := TextureRect.new()
 		art.position = Vector2(8,8)
 		art.size = Vector2(408,295)
-		art.texture = load(ART + filenames[course])
+		art.texture = load(ART + THEME_ART[theme])
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not _cup_open(cup): art.modulate = Color(0.42, 0.42, 0.46)
 		card.add_child(art)
 		_panel(card,Rect2(22,22,98,32),Color(0.025,0.055,0.07,0.8),Color(1,1,1,0.4),1,16)
 		_label(card, "3 LAPS", Rect2(25,21,91,33), 19, CREAM, true)
+		_track_map(card, course, Rect2(284, 18, 118, 96), THEME_COLORS[theme])
+		var place := _best_place(course)
+		if place > 0:
+			_panel(card,Rect2(22,62,98,32),Color(0.025,0.055,0.07,0.8),PLACE_COLORS[place - 1] if place <= 3 else Color(1,1,1,0.4),2,16)
+			_label(card, "BEST " + Data.ordinal(place).to_upper(), Rect2(22,61,98,33), 17, PLACE_COLORS[place - 1] if place <= 3 else CREAM, true)
+		if not _cup_open(cup):
+			_label(card, "LOCKED\nPodium the %s to unlock" % Data.CUPS[cup - 1], Rect2(10,110,404,90), 26, CREAM, true)
 		_label(card,Data.COURSES[course].to_upper(),Rect2(10,304,404,44),31,CREAM,true)
-		_label(card,Data.TAGLINES[course],Rect2(10,347,404,31),22,colors[course],true)
-		_label(card,["CREATIVE CIRCUIT", "ALPINE ADVENTURE", "NEON NIGHT RIDE"][course],Rect2(10,384,404,22),14,Color("b7bfbe"),true)
+		_label(card,Data.TAGLINES[course],Rect2(10,347,404,31),22,THEME_COLORS[theme],true)
+		_label(card,THEME_LABELS[theme] + ("  ·  REVERSE" if Data.REVERSED[course] else ""),Rect2(10,384,404,22),14,Color("b7bfbe"),true)
 	var display_roster: Array[int]=[3,1,0,4,2,5]
 	var previous_slot:=display_roster.find(selected_character)
 	if previous_slot>=0: display_roster[previous_slot]=display_roster[2]
@@ -478,28 +507,76 @@ func show_tracks() -> void:
 		button.add_theme_font_size_override("font_size",22)
 		_difficulty_buttons.append(button)
 	_choose_difficulty(int(preferences.difficulty),false)
-	var cup := _button(_stage,"CUP ×3",Rect2(962,810,113,56),_launch_cup)
-	cup.name = "Cup"
-	cup.focus_mode = Control.FOCUS_NONE
-	cup.tooltip_text = "Race all three tracks for points"
-	cup.add_theme_font_size_override("font_size",22)
+	var cup_button := _button(_stage,"CUP ×3",Rect2(962,810,113,56),_launch_cup)
+	cup_button.name = "Cup"
+	cup_button.focus_mode = Control.FOCUS_NONE
+	cup_button.tooltip_text = "Race this cup's three tracks for points"
+	cup_button.add_theme_font_size_override("font_size",22)
 	_button(_stage,"LET'S RACE!   →",Rect2(1085,797,317,73),_launch,true)
 
+func _choose_cup(cup: int) -> void:
+	if cup == selected_course / 3: return
+	selected_course = cup * 3
+	show_tracks()
+
+func _cup_open(cup: int) -> bool:
+	return progress == null or progress.cup_unlocked(cup, selected_mode)
+
+func _best_place(course: int) -> int:
+	return 0 if progress == null else progress.best_place(course, int(preferences.difficulty), selected_mode)
+
+func _trophy_place(cup: int) -> int:
+	return 0 if progress == null else progress.trophy(cup, int(preferences.difficulty), selected_mode)
+
+## Draws the road's shape as a small map, with a dot at the start line.
+func _track_map(parent: Control, course: int, rect: Rect2, color: Color) -> void:
+	_panel(parent, rect, Color(0.02, 0.04, 0.06, 0.78), Color(1, 1, 1, 0.35), 1, 10)
+	var points := TrackWorld.outline(course)
+	var curve := Curve2D.new()
+	for i in range(points.size()):
+		var direction := (points[(i + 1) % points.size()] - points[i - 1]).normalized()
+		var handle := minf(points[i].distance_to(points[i - 1]), points[i].distance_to(points[(i + 1) % points.size()])) * 0.29
+		curve.add_point(points[i], -direction * handle, direction * handle)
+	curve.add_point(points[0], curve.get_point_in(0), curve.get_point_out(0))
+	var path := curve.tessellate(4, 3)
+	var bounds := Rect2(path[0], Vector2.ZERO)
+	for p in path: bounds = bounds.expand(p)
+	var inner := rect.grow(-12)
+	var fit := minf(inner.size.x / bounds.size.x, inner.size.y / bounds.size.y)
+	var offset := inner.position + (inner.size - bounds.size * fit) * 0.5
+	var line := Line2D.new()
+	line.name = "TrackMap"
+	line.width = 3.5
+	line.default_color = color
+	line.joint_mode = Line2D.LINE_JOINT_ROUND
+	for p in path: line.add_point(offset + (p - bounds.position) * fit)
+	parent.add_child(line)
+	var start := ColorRect.new()
+	start.color = Color.WHITE
+	start.size = Vector2(8, 8)
+	start.position = line.points[0] - Vector2(4, 4)
+	start.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(start)
+
 func _choose_course(course: int) -> void:
+	if course / 3 != selected_course / 3:
+		selected_course = course
+		show_tracks()
+		return
 	selected_course = course
-	var colors := [Color("54d5ff"), Color("ffdc5f"), Color("e476ff")]
 	for i in range(_cards.size()):
-		var selected: bool = i == course
-		var style := _style(Color("161e29"), colors[i] if selected else Color("6b7476"), 5 if selected else 2, 13)
+		var selected: bool = i == course % 3
+		var color: Color = THEME_COLORS[Data.THEME[(course / 3) * 3 + i]]
+		var style := _style(Color("161e29"), color if selected else Color("6b7476"), 5 if selected else 2, 13)
 		if selected:
-			style.shadow_color = Color(colors[i],0.75)
+			style.shadow_color = Color(color,0.75)
 			style.shadow_size = 15
 			style.shadow_offset = Vector2.ZERO
 		_cards[i].add_theme_stylebox_override("normal",style)
 	if is_instance_valid(_selection_label):
 		_selection_label.text = _name_for(selected_character) + "   →   " + Data.COURSES[course] + "   •   " + DIFFICULTY_NAMES[clampi(int(preferences.difficulty)-2,0,2)] + " / 3 laps"
 	if is_instance_valid(_lineup):
-		_lineup.selected_course = course
+		_lineup.selected_course = course % 3
 
 func _choose_difficulty(level: int, save: bool = true) -> void:
 	level = clampi(level,2,4)
@@ -514,14 +591,16 @@ func _choose_difficulty(level: int, save: bool = true) -> void:
 func _launch() -> void:
 	if screen != "tracks":
 		return
+	if not _cup_open(selected_course / 3): return
 	screen = "loading"
 	start_race.emit(selected_character, selected_course)
 
 func _launch_cup() -> void:
 	if screen != "tracks":
 		return
+	if not _cup_open(selected_course / 3): return
 	screen = "loading"
-	start_cup.emit(selected_character)
+	start_cup.emit(selected_character, selected_course / 3)
 
 func _show_garage() -> void:
 	_reset("garage")
@@ -700,7 +779,7 @@ func _input(event: InputEvent) -> void:
 			var slot := DISPLAY_ORDER.find(selected_character)
 			_choose_character(DISPLAY_ORDER[posmod(slot + direction, 8)])
 		else:
-			_choose_course(posmod(selected_course + direction, 3))
+			_choose_course(posmod(selected_course + direction, Data.TRACK_COUNT))
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept"):
 		if screen == "characters" or screen == "garage":

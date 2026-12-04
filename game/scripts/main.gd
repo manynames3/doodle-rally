@@ -52,6 +52,7 @@ var _graphics_window_size := Vector2i.ZERO
 # rival keeps its total across races. Empty when racing a single track.
 var cup_points: Dictionary = {}
 var cup_race := -1
+var cup := 0
 var startup_splash: CanvasLayer
 
 func _ready() -> void:
@@ -74,6 +75,7 @@ func _ready() -> void:
 	menu.set_preferences(preferences.values.duplicate())
 	menu.selected_character = preferences.selected_character
 	menu.selected_course = preferences.selected_course
+	menu.progress = preferences
 	menu.selected_mode = preferences.selected_mode
 	menu.start_race.connect(_start_single_race)
 	menu.start_cup.connect(_start_cup)
@@ -160,10 +162,11 @@ func _start_single_race(chosen_character: int, chosen_course: int) -> void:
 	cup_points.clear()
 	_start_race(chosen_character, chosen_course)
 
-func _start_cup(chosen_character: int) -> void:
+func _start_cup(chosen_character: int, chosen_cup: int = 0) -> void:
+	cup = clampi(chosen_cup, 0, Data.CUPS.size() - 1)
 	cup_race = 0
 	cup_points.clear()
-	_start_race(chosen_character, 0)
+	_start_race(chosen_character, Data.cup_tracks(cup)[0])
 
 func _cup_standings() -> Array:
 	var order: Array = cup_points.keys()
@@ -178,7 +181,7 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 	if state == "loading": return
 	state = "loading"
 	character = clampi(chosen_character, 0, 7)
-	course = clampi(chosen_course, 0, 2)
+	course = clampi(chosen_course, 0, Data.TRACK_COUNT - 1)
 	racer_mode = "minecraft" if menu.selected_mode == "minecraft" else "cats"
 	preferences.selected_character = character
 	preferences.selected_course = course
@@ -218,7 +221,7 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 	_update_camera(1, true)
 	hud = Hud.new()
 	ui_layer.add_child(hud)
-	hud.cup_tag = "  ·  CUP %d/3" % (cup_race + 1) if cup_race >= 0 else ""
+	hud.cup_tag = "  ·  %s %d/3" % [str(Data.CUPS[cup]).to_upper(), cup_race + 1] if cup_race >= 0 else ""
 	hud.configure(sim, world, course, preferences.best(course, int(preferences.values.difficulty), racer_mode))
 	hud.pause_requested.connect(_pause)
 	hud.using_controller = controller >= 0
@@ -226,7 +229,7 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 	countdown = 3.25
 	_last_count = 4
 	hud.countdown = countdown
-	sound.play_theme(course)
+	sound.play_theme(Data.THEME[course])
 	await get_tree().process_frame
 	_clear_overlay()
 	state = "countdown"
@@ -300,7 +303,7 @@ func _adapt_resolution(dt: float) -> void:
 	_adapt_window.clear()
 
 func _race_render_scale(window_width: float, quality: int) -> float:
-	var base_scale := (0.75 if course == 1 else 0.85) if quality == 0 else 0.90
+	var base_scale := (0.75 if Data.THEME[course] == 1 else 0.85) if quality == 0 else 0.90
 	var minimum_scale := 0.50 if quality == 0 else 0.65
 	return clampf(base_scale * sqrt(1280.0 / maxf(1280.0, window_width)), minimum_scale, base_scale)
 
@@ -452,21 +455,29 @@ func _show_results() -> void:
 	var seconds := float(sim.racers[0].finish_time)
 	var record := preferences.record(course, int(preferences.values.difficulty), seconds, racer_mode)
 	var rank: int = sim.player_place()
+	var difficulty := int(preferences.values.difficulty)
+	preferences.record_place(course, difficulty, rank, racer_mode)
 	var title_text := "PAWS ON THE PODIUM!" if rank <= 3 else "WHAT A RIDE!"
 	if racer_mode == "minecraft": title_text = "A BLOCKBUSTER FINISH!" if rank <= 3 else "NICE RACING, BUILDER!"
 	var subtitle := "%s  ·  %s  ·  %s" % [Data.COURSES[course], Data.ordinal(rank).to_upper(), Data.time_string(seconds)]
 	var in_cup := cup_race >= 0
+	var unlocked_text := ""
 	var cup_done := in_cup and cup_race >= 2
 	if in_cup:
 		for i in range(8):
 			var racer_character := int(sim.racers[sim.standings()[i]].character)
 			cup_points[racer_character] = int(cup_points.get(racer_character, 0)) + Data.CUP_POINTS[i]
 		var cup_place: int = _cup_standings().find(character) + 1
-		subtitle = "CUP RACE %d OF 3  ·  %s" % [cup_race + 1, subtitle]
+		subtitle = "%s RACE %d OF 3  ·  %s" % [str(Data.CUPS[cup]).to_upper(), cup_race + 1, subtitle]
 		if cup_done:
 			title_text = "CUP CHAMPION!" if cup_place == 1 else "CUP COMPLETE · %s PLACE" % Data.ordinal(cup_place).to_upper()
+			var was_open: bool = cup + 1 < Data.CUPS.size() and preferences.cup_unlocked(cup + 1, racer_mode)
+			preferences.record_trophy(cup, difficulty, cup_place, racer_mode)
+			if cup + 1 < Data.CUPS.size() and not was_open and preferences.cup_unlocked(cup + 1, racer_mode):
+				unlocked_text = "%s UNLOCKED!" % str(Data.CUPS[cup + 1]).to_upper()
 	var box := _overlay_box(title_text, subtitle, 760)
 	if record: _add_label(box, "NEW PERSONAL BEST", 28, Color("ffdc64"))
+	if not unlocked_text.is_empty(): _add_label(box, unlocked_text, 28, Color("7fe8a0"))
 	var results := GridContainer.new()
 	results.columns = 3
 	results.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -493,9 +504,9 @@ func _show_results() -> void:
 		if your_place >= 4: lines.append("%d. You  %d" % [your_place + 1, int(cup_points[character])])
 		_add_label(box, ("FINAL CUP POINTS    " if cup_done else "CUP POINTS    ") + "    ".join(lines), 20, Color("ffdc64"))
 		if cup_done:
-			_add_button(box, "New cup", func(): _start_cup(character), true)
+			_add_button(box, "Race this cup again", func(): _start_cup(character, cup), true)
 		else:
-			_add_button(box, "Next race · %s" % Data.COURSES[course + 1], _next_cup_race, true)
+			_add_button(box, "Next race · %s" % Data.COURSES[Data.cup_tracks(cup)[cup_race + 1]], _next_cup_race, true)
 	else:
 		_add_button(box, "Race again", func(): _start_race(character, course), true)
 	_add_button(box, "Choose track", _back_to_tracks)
@@ -503,7 +514,7 @@ func _show_results() -> void:
 
 func _next_cup_race() -> void:
 	cup_race += 1
-	await _start_race(character, cup_race)
+	await _start_race(character, Data.cup_tracks(cup)[cup_race])
 
 func _back_to_tracks() -> void:
 	cup_race = -1
@@ -630,7 +641,8 @@ func _qa_run() -> void:
 	if screen == "startup":
 		while state == "splash": await get_tree().process_frame
 	menu.selected_mode = _arg("--qa-mode", "cats")
-	menu.selected_course = int(_arg("--qa-course", "1"))
+	menu.selected_course = clampi(int(_arg("--qa-course", "1")), 0, Data.TRACK_COUNT - 1)
+	cup = menu.selected_course / 3
 	menu.selected_character = clampi(int(_arg("--qa-character", "0")), 0, 7)
 	if screen in ["race", "drive"] and not _arg("--qa-cup").is_empty(): cup_race = clampi(int(_arg("--qa-cup")), 0, 2)
 	preferences.values.difficulty = clampi(int(_arg("--qa-difficulty", "2")),2,4)
