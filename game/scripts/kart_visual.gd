@@ -83,7 +83,8 @@ func animate(delta: float, speed: float, steer: float, drift: float, boosting: b
 	for pivot: Node3D in _front_pivots:
 		pivot.rotation.y = -steer * 0.35
 	for wheel: Node3D in _wheels:
-		wheel.rotation.x = fmod(wheel.rotation.x - speed * delta / (0.591 if mode == "cats" else 0.5), TAU)
+		# Cap the per-frame turn below half the 18-tread spacing (TAU/36) so fast wheels roll instead of strobing.
+		wheel.rotation.x = fmod(wheel.rotation.x - clampf(speed * delta / (0.591 if mode == "cats" else 0.5), -0.16, 0.16), TAU)
 	for i: int in range(_flames.size()):
 		var flame: Node3D = _flames[i]
 		flame.visible = boosting
