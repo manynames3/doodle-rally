@@ -61,6 +61,9 @@ CASES = [
     ("drive_mak_doong", "drive", "cats", 1, 6),
     ("drive_minecraft", "drive", "minecraft", 1, 0),
     ("results_zizi", "results", "cats", 1, 0),
+    ("split_screen_race", "race", "cats", 4, 0),
+    ("split_screen_results", "results", "cats", 1, 0),
+    ("split_screen_characters", "characters", "cats", 1, 0),
     ("results_mak_doong", "results", "cats", 1, 6),
 ]
 parser = argparse.ArgumentParser()

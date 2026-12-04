@@ -25,6 +25,9 @@ const DIFFICULTY_NAMES := ["Easy", "Medium", "Hard"]
 var selected_mode := "cats"
 var selected_character := 0
 var selected_course := 1
+## Split-screen: 2 adds a second human racer driving `second_character`.
+var players := 1
+var second_character := 1
 var screen := ""
 var preferences := {"master_volume": 0.8, "music_volume": 0.65, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0}
 var _background: TextureRect
@@ -231,11 +234,12 @@ func _header(title: String, subtitle: String) -> void:
 	_label(_stage, subtitle, Rect2(440,130,744,45), 24, Color("f2dfbb"), true)
 	_paw(_stage, Rect2(1192,81,58,58), Color(1,0.98,0.91,0.6))
 
-func _footer(back_callback: Callable, continue_callback: Callable = Callable(), continue_text: String = "LET'S RACE!") -> void:
+func _footer(back_callback: Callable, continue_callback: Callable = Callable(), continue_text: String = "LET'S RACE!") -> Label:
 	_button(_stage, "B / Esc   Back", Rect2(37,810,218,56), back_callback)
-	_label(_stage, "←  →  Choose     •     A / Enter  Select", Rect2(280,816,720,47), 22, CREAM, true)
+	var hint := _label(_stage, "←  →  Choose     •     A / Enter  Select", Rect2(280,816,720,47), 22, CREAM, true)
 	if continue_callback.is_valid():
 		_button(_stage, continue_text + "   →", Rect2(1085,797,317,73), continue_callback, true)
+	return hint
 
 func _name_for(character: int) -> String:
 	return Data.BLOCK_NAMES[character] if selected_mode == "minecraft" else Data.NAMES[character]
@@ -327,6 +331,7 @@ func show_title() -> void:
 	_focus_when_ready.call_deferred(start)
 
 func show_characters() -> void:
+	if second_character == selected_character: second_character = (selected_character + 1) % 8
 	_reset("characters")
 	_header("Character Select", "Block Racers • Blocky friends. Big adventures." if selected_mode == "minecraft" else "Different cats. Different styles. Same fun!")
 	_character_workbench()
@@ -352,6 +357,11 @@ func show_characters() -> void:
 		_label(marker,"P1",Rect2(0,0,55,32),23,CREAM,true)
 		marker.z_index=2
 		_markers.append(marker)
+		if players == 2 and character == second_character:
+			var p2 := _panel(card,Rect2(56,-12,55,34),Color("2a63b8"),Color("8fc8ff"),2,6)
+			p2.name = "P2Marker"
+			_label(p2,"P2",Rect2(0,0,55,32),23,CREAM,true)
+			p2.z_index=2
 		var placard := _panel(card,Rect2(0,284,166,201),Color(.055,.038,.031,.93),Color("765643"),1,8)
 		placard.z_index=2
 		_placards.append(placard)
@@ -365,7 +375,24 @@ func show_characters() -> void:
 	_lineup=_racer_stage(Rect2(22,224,1396,314),DISPLAY_ORDER,false)
 	_selection_label = _label(_stage,"",Rect2(294,739,854,39),24,GOLD,true)
 	_choose_character(selected_character)
-	_footer(show_title,show_tracks,"CHOOSE TRACK")
+	var hint := _footer(show_title,show_tracks,"CHOOSE TRACK")
+	hint.position = Vector2(262, 816)
+	hint.size = Vector2(330, 47)
+	hint.text = "←  →  Choose  •  A  Select"
+	hint.add_theme_font_size_override("font_size", 19)
+	var players_button := _button(_stage, "PLAYERS: %d" % players, Rect2(606,810,200,56), _toggle_players)
+	players_button.name = "Players"
+	players_button.focus_mode = Control.FOCUS_NONE
+	players_button.tooltip_text = "Two players race split-screen: WASD and arrows, or one controller each"
+	players_button.add_theme_font_size_override("font_size", 21)
+	if players == 2:
+		if second_character == selected_character: second_character = (selected_character + 1) % 8
+		var second := _button(_stage, "P2: %s  ▸" % _name_for(second_character), Rect2(816,810,256,56), _cycle_second)
+		second.name = "SecondRacer"
+		second.focus_mode = Control.FOCUS_NONE
+		second.add_theme_font_size_override("font_size", 21)
+		second.add_theme_color_override("font_color", Color("8fc8ff"))
+
 
 func _character_workbench() -> void:
 	# Bring the existing photographed worktop forward to meet the tire line.
@@ -410,6 +437,11 @@ func _kart_preview(parent: Control, rect: Rect2, character: int) -> Control:
 
 func _choose_character(character: int) -> void:
 	selected_character=character
+	if players == 2 and second_character == character:
+		second_character = (character + 1) % 8
+		if screen == "characters":
+			show_characters()
+			return
 	for slot in range(_cards.size()):
 		var selected: bool=DISPLAY_ORDER[slot]==character
 		if slot<_placards.size():
@@ -437,6 +469,15 @@ func _choose_character(character: int) -> void:
 	if is_instance_valid(_lineup): _lineup.selected_character=character
 	if is_instance_valid(_selection_label):
 		_selection_label.text="P1   "+_name_for(character)+"  •  "+Data.STYLES[character]+"   /   Ready for adventure!"
+
+func _toggle_players() -> void:
+	players = 2 if players == 1 else 1
+	show_characters()
+
+func _cycle_second() -> void:
+	second_character = (second_character + 1) % 8
+	if second_character == selected_character: second_character = (second_character + 1) % 8
+	show_characters()
 
 func show_tracks() -> void:
 	_reset("tracks")
@@ -574,7 +615,7 @@ func _choose_course(course: int) -> void:
 			style.shadow_offset = Vector2.ZERO
 		_cards[i].add_theme_stylebox_override("normal",style)
 	if is_instance_valid(_selection_label):
-		_selection_label.text = _name_for(selected_character) + "   →   " + Data.COURSES[course] + "   •   " + DIFFICULTY_NAMES[clampi(int(preferences.difficulty)-2,0,2)] + " / 3 laps"
+		_selection_label.text = _name_for(selected_character) + (" & " + _name_for(second_character) if players == 2 else "") + "   →   " + Data.COURSES[course] + "   •   " + DIFFICULTY_NAMES[clampi(int(preferences.difficulty)-2,0,2)] + " / 3 laps"
 	if is_instance_valid(_lineup):
 		_lineup.selected_course = course % 3
 

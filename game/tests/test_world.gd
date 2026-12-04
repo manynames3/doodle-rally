@@ -61,4 +61,32 @@ func _initialize() -> void:
 		print("TRACK_RACE ", index, " ", Data.COURSES[index], " length=", snappedf(world.length, 1), " player=", snappedf(float(race.racers[0].finish_time), 0.1), " slowest=", snappedf(slowest, 0.1))
 		root.remove_child(world)
 		world.free()
+	# Split-screen: two humans race, events say whose they are, and the race
+	# only ends once both humans have crossed the line.
+	var duel_world: Node3D = script.new()
+	root.add_child(duel_world)
+	duel_world.build(0, "cats")
+	var duel = Sim.new()
+	duel.setup(duel_world, 2, 2, "cats", 5)
+	assert(duel.humans == 2 and int(duel.racers[1].character) == 5, "Player two drives their chosen racer")
+	assert(absf(float(duel.racers[0].distance) - float(duel.racers[1].distance)) < 0.01, "Both players start on the same grid row")
+	var tagged := {0: 0, 1: 0}
+	var finished_alone := false
+	for step in range(60 * 400):
+		var controls: Array = []
+		for h in range(2):
+			var r: Dictionary = duel.racers[h]
+			# Player two lifts off a little so the players finish apart.
+			controls.append({"steer": clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1), "throttle": 1.0 if h == 0 else 0.8, "item": step % 240 == 120})
+		duel.tick(1.0 / 60.0, controls[0], controls[1])
+		for event in duel.drain_events():
+			if event.has("player"): tagged[int(event.player)] += 1
+		if float(duel.racers[0].finish_time) >= 0 and float(duel.racers[1].finish_time) < 0 and duel.finished: finished_alone = true
+		if duel.finished: break
+	assert(duel.finished and float(duel.racers[1].finish_time) > float(duel.racers[0].finish_time), "Race ends after both players finish")
+	assert(not finished_alone, "Race does not end when only player one has finished")
+	assert(int(tagged[0]) > 0 and int(tagged[1]) > 0, "Events are tagged for each player")
+	print("SPLIT_RACE p1=", snappedf(float(duel.racers[0].finish_time), 0.1), " p2=", snappedf(float(duel.racers[1].finish_time), 0.1), " events=", tagged)
+	root.remove_child(duel_world)
+	duel_world.free()
 	quit()
