@@ -6,7 +6,7 @@ import subprocess
 import struct
 import re
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 APP = ROOT / f"builds/Doodle Rally {VERSION}.app/Contents/MacOS/Doodle Rally — Cat Racers"
 SHOTS = ROOT / f"screenshots/{VERSION}"
 LOGS = ROOT / f"docs/test-results/{VERSION}"
@@ -69,9 +69,12 @@ CASES = [
     ("results_mak_doong", "results", "cats", 1, 6),
 ]
 parser = argparse.ArgumentParser()
+parser.add_argument("--app", help="Path to a built .app; defaults to builds/ for this version")
 parser.add_argument("--case", action="append", choices=[case[0] for case in CASES], help="Run only this case; repeat to select several.")
 args = parser.parse_args()
 selected_cases = [case for case in CASES if not args.case or case[0] in args.case]
+if args.app:
+    APP = Path(args.app).resolve() / "Contents/MacOS/Doodle Rally — Cat Racers"
 for name, screen, mode, course, character in selected_cases:
     screenshot = SHOTS / (name + ".png")
     # A previous capture must not make a failed run appear successful.
@@ -80,7 +83,10 @@ for name, screen, mode, course, character in selected_cases:
     command = [str(APP), "--resolution", "1280x800", "--windowed", "--", "--qa", "--qa-screen=" + screen, "--qa-mode=" + mode,
         "--qa-course=" + str(course), "--qa-character=" + str(character),
         "--qa-difficulty=" + str(difficulty),
-        "--qa-distance=65", "--qa-output=" + str(screenshot), "--qa-quit"]
+        "--qa-distance=%d" % (420 if name.endswith(("esses_race", "pass_race", "switchback_race", "note_race", "sweep_race", "drift_race", "rewind_race")) else 65),
+        "--qa-output=" + str(screenshot), "--qa-quit"]
+    if name.startswith("split_screen"): command.append("--qa-players=2")
+    if name.startswith("time_trial"): command.append("--qa-trial")
     if name == "mak_doong_garage_boost": command.append("--qa-garage-phase=3.2")
     if name == "zizi_garage_brake": command.append("--qa-garage-phase=4.2")
     item_cases = {"purrquake_race": "purrquake", "pawfect_parry_race": "paw_parry", "feather_fan_race": "feather_fan", "treat_trail_race": "treat_trail"}

@@ -1,0 +1,41 @@
+name: Store screenshots
+# Builds the Mac app and captures store-ready screens under Metal on a hosted
+# Mac (a real GPU, unlike the software renderer in the Tests workflow).
+on:
+  pull_request:
+    paths: [".github/workflows/screenshots.yml"]
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Space-separated tools/test_release.py case names
+        default: intro character_select track_select_whisker desktop_race quarry_race glitch_race pinecone_pass_race packet_drift_race purrquake_race split_screen_race time_trial_race results_zizi
+jobs:
+  capture:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Godot 4.7.2 and export templates
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
+          curl -sSL --retry 3 -o godot.zip "$base/Godot_v4.7.2-stable_macos.universal.zip"
+          curl -sSL --retry 3 -o templates.tpz "$base/Godot_v4.7.2-stable_export_templates.tpz"
+          unzip -q godot.zip -d "$RUNNER_TEMP"
+          unzip -q -j templates.tpz templates/macos.zip -d "$RUNNER_TEMP"
+          rm godot.zip templates.tpz
+      - name: Export
+        run: python3 tools/export_mac.py --godot "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" --template "$RUNNER_TEMP/macos.zip"
+      - name: Capture
+        env:
+          CASES: ${{ inputs.cases || 'intro character_select track_select_whisker desktop_race quarry_race glitch_race pinecone_pass_race packet_drift_race purrquake_race split_screen_race time_trial_race results_zizi' }}
+        run: |
+          args=()
+          for c in $CASES; do args+=(--case "$c"); done
+          python3 tools/test_release.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-screenshots
+          path: |
+            screenshots/*/*.png
+            docs/test-results/*/*.log
