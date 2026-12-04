@@ -30,7 +30,10 @@ var selected_course := 1
 var players := 1
 var second_character := 1
 var screen := ""
-var preferences := {"master_volume": 0.8, "music_volume": 0.65, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0}
+var preferences := {"master_volume": 0.8, "music_volume": 0.65, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0, "key_bindings": {}}
+var _rebinding := ""
+const KEY_ROWS := [["Accelerate", "r_gas", "Right trigger"], ["Brake", "r_brake", "Left trigger"], ["Steer left", "r_left", "Left stick"], ["Steer right", "r_right", "Left stick"],
+	["Drift / hop", "r_drift", "Left bumper / L1"], ["Use item", "r_item", "X / Square"], ["Boost", "r_boost", "Right bumper / R1"], ["Look back", "r_look", "Right stick click"], ["Recover", "r_reset", "Y / Triangle"]]
 var _background: TextureRect
 var _wash: TextureRect
 var _stage: Control
@@ -776,27 +779,74 @@ func _preference(key: String, value: Variant) -> void:
 	settings_changed.emit(preferences.duplicate())
 
 func _show_controls() -> void:
+	_rebinding = ""
 	_reset("controls")
 	_header("Let's go racing", "A few tricks. A whole lot of fun.")
-	_panel(_stage,Rect2(150,227,1140,520),Color(0.055,0.07,0.075,0.96),Color("bd9557"),3,18)
-	_label(_stage,"THE BASICS",Rect2(194,253,400,45),30,GOLD)
-	var actions := ["Accelerate", "Brake", "Steer", "Drift / hop", "Use item", "Boost", "Recover", "Pause"]
-	var keyboard := ["W / ↑", "S / ↓", "A D / ← →", "Space", "E", "Shift", "R", "Esc"]
-	var controller := ["Right trigger", "Left trigger", "Left stick", "Left bumper / L1", "X / Square", "Right bumper / R1", "Y / Triangle", "Start / Options"]
-	_label(_stage,"KEYBOARD",Rect2(622,259,249,32),21,Color("a4dcef"))
-	_label(_stage,"CONTROLLER",Rect2(936,259,278,32),21,Color("a4dcef"))
-	for i in range(actions.size()):
-		var y := 308+i*42
-		_label(_stage,actions[i],Rect2(199,y,368,39),24)
-		_label(_stage,keyboard[i],Rect2(626,y,277,39),23,GOLD)
-		_label(_stage,controller[i],Rect2(938,y,296,39),22)
-	_label(_stage,"Release a charged drift for mini-turbo. Purrquake pulses nearby rivals.\nHop Feather Fan, bait with Treat Trail, or time Pawfect Parry to reflect a thrown attack.",Rect2(179,649,1080,78),19,Color("cadbcf"),true)
+	_panel(_stage,Rect2(150,222,1140,546),Color(0.055,0.07,0.075,0.96),Color("bd9557"),3,18)
+	_label(_stage,"THE BASICS",Rect2(194,240,400,45),30,GOLD)
+	_label(_stage,"KEYBOARD · CLICK TO CHANGE",Rect2(600,246,320,32),19,Color("a4dcef"))
+	_label(_stage,"CONTROLLER",Rect2(936,246,278,32),21,Color("a4dcef"))
+	for i in range(KEY_ROWS.size()):
+		var y := 286 + i * 39
+		_label(_stage,KEY_ROWS[i][0],Rect2(199,y,368,37),23)
+		var key_button := _button(_stage,_key_text(KEY_ROWS[i][1]),Rect2(600,y,300,35),_start_rebind.bind(KEY_ROWS[i][1]))
+		key_button.name = "Key_" + str(KEY_ROWS[i][1])
+		key_button.add_theme_font_size_override("font_size",20)
+		_label(_stage,KEY_ROWS[i][2],Rect2(938,y,296,37),21)
+	_label(_stage,"Pause",Rect2(199,637,368,37),23)
+	_label(_stage,"Esc",Rect2(604,637,292,37),21,GOLD,true)
+	_label(_stage,"Start / Options",Rect2(938,637,296,37),21)
+	_label(_stage,"Release a charged drift for mini-turbo. Purrquake pulses nearby rivals. Hop Feather Fan,\nbait with Treat Trail, or time Pawfect Parry to reflect a thrown attack. Two players: see Pause.",Rect2(170,682,1100,70),18,Color("cadbcf"),true)
 	_button(_stage,"LET'S RACE!   →",Rect2(1085,797,317,73),show_characters,true)
 	_button(_stage,"B / Esc   Back",Rect2(37,810,218,56),show_title)
-	_label(_stage,"Need a gentler start? Try auto-accelerate in Settings.",Rect2(273,817,769,42),21,CREAM,true)
+	var reset_keys := _button(_stage,"Reset keys",Rect2(276,810,200,56),func(): _preference("key_bindings", {}); _show_controls())
+	reset_keys.name = "ResetKeys"
+	_label(_stage,"Need a gentler start? Try auto-accelerate in Settings.",Rect2(488,817,580,42),19,CREAM,true)
+
+## The action's keys as shown to the player, main key first.
+func _key_text(action: String) -> String:
+	var names: PackedStringArray = []
+	for event in InputMap.action_get_events(action) if InputMap.has_action(action) else []:
+		if event is InputEventKey:
+			var code: int = event.physical_keycode
+			names.append({KEY_UP: "↑", KEY_DOWN: "↓", KEY_LEFT: "←", KEY_RIGHT: "→"}.get(code, OS.get_keycode_string(code)))
+	return "  /  ".join(names) if not names.is_empty() else "—"
+
+func _start_rebind(action: String) -> void:
+	_rebinding = action
+	var key_button := _stage.get_node_or_null("Key_" + action) as Button
+	if key_button: key_button.text = "Press a key…  (Esc cancels)"
+
+## Gives `action` the pressed key. An action that already had that key as its
+## main key takes this action's old one, so no key is ever left doing two jobs.
+func _assign_key(action: String, code: int) -> void:
+	var bindings: Dictionary = preferences.key_bindings.duplicate()
+	var old_main := _main_key(action)
+	for row in KEY_ROWS:
+		var other: String = row[1]
+		if other != action and _main_key(other) == code: bindings[other] = old_main
+	bindings[action] = code
+	_rebinding = ""
+	_preference("key_bindings", bindings)
+	_show_controls()
+
+func _main_key(action: String) -> int:
+	if not InputMap.has_action(action): return 0
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey: return event.physical_keycode
+	return 0
 
 func _input(event: InputEvent) -> void:
 	if not visible or screen == "loading":
+		return
+	if not _rebinding.is_empty():
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode == KEY_ESCAPE:
+				_rebinding = ""
+				_show_controls()
+			else:
+				_assign_key(_rebinding, event.physical_keycode)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if screen == "tracks":

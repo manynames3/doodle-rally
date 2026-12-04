@@ -45,7 +45,7 @@ def run(case):
         return name, "TIMEOUT"
     out = r.stdout + r.stderr
     open("%s/%s.log" % (OUT, name), "w").write(out)
-    state = "splash" if screen == "splash" else "menu" if screen in ("startup", "title", "settings", "characters", "tracks", "garage") else "results" if screen == "results" else "racing"
+    state = "splash" if screen == "splash" else "menu" if screen in ("startup", "title", "settings", "controls", "characters", "tracks", "garage") else "results" if screen == "results" else "racing"
     marker = "QA_STATE %s screen=%s mode=%s character=%d difficulty=%d" % (state, screen, mode, character, difficulty)
     problems = []
     if r.returncode: problems.append("exit %d" % r.returncode)

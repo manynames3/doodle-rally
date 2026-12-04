@@ -115,15 +115,12 @@ func _begin_title() -> void:
 	menu.show_title()
 	sound.play_theme(1)
 
+const DEFAULT_KEYS := {"r_left": [KEY_A, KEY_LEFT], "r_right": [KEY_D, KEY_RIGHT], "r_gas": [KEY_W, KEY_UP], "r_brake": [KEY_S, KEY_DOWN], "r_drift": [KEY_SPACE], "r_boost": [KEY_SHIFT], "r_item": [KEY_E], "r_reset": [KEY_R], "r_pause": [KEY_ESCAPE], "r_look": [KEY_C]}
+
 func _setup_input() -> void:
 	for action in ["r_left", "r_right", "r_gas", "r_brake", "r_drift", "r_boost", "r_item", "r_reset", "r_pause", "r_look"]:
 		if not InputMap.has_action(action): InputMap.add_action(action, .18)
-	var mappings := {"r_left": [KEY_A, KEY_LEFT], "r_right": [KEY_D, KEY_RIGHT], "r_gas": [KEY_W, KEY_UP], "r_brake": [KEY_S, KEY_DOWN], "r_drift": [KEY_SPACE], "r_boost": [KEY_SHIFT], "r_item": [KEY_E], "r_reset": [KEY_R], "r_pause": [KEY_ESCAPE], "r_look": [KEY_C]}
-	for action in mappings:
-		for code in mappings[action]:
-			var event := InputEventKey.new()
-			event.physical_keycode = code
-			InputMap.action_add_event(action, event)
+	_apply_key_bindings(preferences.values.key_bindings)
 	var buttons := {"r_drift": JOY_BUTTON_LEFT_SHOULDER, "r_boost": JOY_BUTTON_RIGHT_SHOULDER, "r_item": JOY_BUTTON_X, "r_pause": JOY_BUTTON_START, "r_reset": JOY_BUTTON_Y, "r_look": JOY_BUTTON_RIGHT_STICK}
 	for action in buttons:
 		var event := InputEventJoypadButton.new()
@@ -143,6 +140,23 @@ func _setup_input() -> void:
 			InputMap.action_add_event(action, key)
 	# MenuUI installs shared D-pad, stick and south/east bindings for native UI controls.
 
+## Rebuilds each action's keyboard keys: the player's chosen main key (or the
+## default), then any default extra key (arrows) that no main key has claimed.
+static func _apply_key_bindings(bindings: Dictionary) -> void:
+	var mains := {}
+	for action in DEFAULT_KEYS:
+		mains[action] = int(bindings.get(action, DEFAULT_KEYS[action][0]))
+	for action in DEFAULT_KEYS:
+		for event in InputMap.action_get_events(action):
+			if event is InputEventKey: InputMap.action_erase_event(action, event)
+		var keys: Array = [mains[action]]
+		for extra in DEFAULT_KEYS[action].slice(1):
+			if extra not in mains.values(): keys.append(extra)
+		for code in keys:
+			var key := InputEventKey.new()
+			key.physical_keycode = code
+			InputMap.action_add_event(action, key)
+
 func _input(event: InputEvent) -> void:
 	if state == "splash":
 		if (event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed) or (event is InputEventJoypadButton and event.pressed):
@@ -152,9 +166,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		controller = event.device
-		if hud: hud.using_controller = true
+		if hud and players == 1:
+			hud.using_controller = true
+			hud.pad_style = Hud.pad_style_for(controller)
 	elif event is InputEventKey:
-		if hud: hud.using_controller = false
+		if hud and players == 1: hud.using_controller = false
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F11:
 		var fullscreen := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -180,6 +196,7 @@ func _controller_changed(device: int, connected: bool) -> void:
 func _settings_changed(values: Dictionary) -> void:
 	for key in values:
 		if preferences.values.has(key): preferences.values[key] = values[key]
+	_apply_key_bindings(preferences.values.key_bindings)
 	sound.set_mix(float(preferences.values.master_volume), float(preferences.values.music_volume), float(preferences.values.effects_volume))
 	preferences.save_data()
 
@@ -273,6 +290,7 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 		h.configure(sim, world, course, preferences.best(course, int(preferences.values.difficulty), racer_mode) if players == 1 else -1.0)
 		h.pause_requested.connect(_pause)
 		h.using_controller = controller >= 0 if players == 1 else _pad_for(int(h.player_index)) >= 0
+		h.pad_style = Hud.pad_style_for(controller if players == 1 else _pad_for(int(h.player_index)))
 		h.reduced_motion = bool(preferences.values.reduced_motion)
 	countdown = 3.25
 	_last_count = 4
@@ -885,6 +903,7 @@ func _qa_run() -> void:
 	elif screen == "characters": menu.show_characters()
 	elif screen == "tracks": menu.show_tracks()
 	elif screen == "settings": menu.show_settings()
+	elif screen == "controls": menu._show_controls()
 	elif screen == "garage": menu._show_garage()
 	elif screen in ["race", "pause", "results", "drive"]:
 		await _start_race(menu.selected_character, menu.selected_course)

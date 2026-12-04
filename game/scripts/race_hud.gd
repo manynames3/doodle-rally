@@ -12,6 +12,9 @@ var countdown := 3.0
 var announcement := ""
 var announcement_time := 0.0
 var using_controller := false
+## Button labels for the connected pad: "xbox", "playstation" or "nintendo".
+var pad_style := "xbox"
+const PAD_LABELS := {"xbox": ["X", "RB", "RT", "LB"], "playstation": ["□", "R1", "R2", "L1"], "nintendo": ["Y", "R", "ZR", "L"]}
 var reduced_motion := false
 var map_points := PackedVector2Array()
 var map_min := Vector2.ZERO
@@ -164,7 +167,7 @@ func _draw() -> void:
 		draw_arc(center, 68, -PI * .8, PI * 1.20, 96, Color("60c8e8"), 3, true)
 		draw_arc(center, 64, -PI * .85, -PI * .35, 32, Color("dcfaff"), 2, true)
 		_draw_item(center, str(player.item))
-		_keycap(Vector2(168, 821), "X" if using_controller else (["E", ","][player_index] if compact else "E"))
+		_keycap(Vector2(168, 821), _pad(0) if using_controller else (["E", ","][player_index] if compact else _key_name("r_item")))
 		_text(Vector2(42, 873), "ITEM", 19, Color.WHITE)
 		if float(player.shield) > 0:
 			_text(Vector2(50, 674), "SHIELD %.0fs" % ceilf(float(player.shield)), 21, Color("91efff"))
@@ -195,7 +198,7 @@ func _draw() -> void:
 		var rect := Rect2(939 + segment * 31, 829, 25, 23)
 		draw_rect(rect, Color("183f59"))
 		draw_rect(Rect2(rect.position, Vector2(rect.size.x * amount, rect.size.y)), Color("5fddff"))
-	_keycap(Vector2(1149, 844), "RB" if using_controller else (["Q", "/"][player_index] if compact else "⇧"), 18)
+	_keycap(Vector2(1149, 844), _pad(1) if using_controller else (["Q", "/"][player_index] if compact else _key_name("r_boost")), 18)
 	_text(Vector2(936, 806), "PAW POWER", 18, Color.WHITE)
 	_anchor(0.5, 1)
 	if bool(player.drifting):
@@ -221,11 +224,31 @@ func _draw() -> void:
 		return
 	if float(sim.race_time) < 14:
 		_panel(Rect2(380, 837, 501, 41), Color(0.02, .03, .05, .62), 11)
-		var prompt := "RT  Gas   •   Stick  Steer   •   LB  Drift" if using_controller else "W / ↑  Gas    A D / ← →  Steer    Space  Drift"
+		var prompt := "%s  Gas   •   Stick  Steer   •   %s  Drift" % [_pad(2), _pad(3)] if using_controller else "%s  Gas    %s %s  Steer    %s  Drift" % [_key_name("r_gas"), _key_name("r_left"), _key_name("r_right"), _key_name("r_drift")]
 		_center_text(Vector2(630, 865), prompt, 18, Color("fff4d9"), 1)
 	_anchor(0, 0)
 	_race_text(Vector2(290, 35), "BLOCK RACERS" if str(sim.mode) == "minecraft" else "CAT RACERS", 22, Color("ffedb2"), 2)
 	_text(Vector2(40, 455), str(Data.COURSES[course]).to_upper() + cup_tag, 16, Color("fff0c8"), 2)
+
+## Short label for an action's main key, following the player's rebinding.
+func _key_name(action: String) -> String:
+	if not InputMap.has_action(action): return "?"
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			var code: int = event.physical_keycode
+			return {KEY_SHIFT: "⇧", KEY_UP: "↑", KEY_DOWN: "↓", KEY_LEFT: "←", KEY_RIGHT: "→"}.get(code, OS.get_keycode_string(code))
+	return "?"
+
+func _pad(index: int) -> String:
+	return PAD_LABELS.get(pad_style, PAD_LABELS.xbox)[index]
+
+## Guesses the button family from the pad's reported name.
+static func pad_style_for(device: int) -> String:
+	if device < 0: return "xbox"
+	var name := Input.get_joy_name(device).to_lower()
+	if name.contains("playstation") or name.contains("dualsense") or name.contains("dualshock") or name.contains("ps4") or name.contains("ps5") or name.contains("sony"): return "playstation"
+	if name.contains("nintendo") or name.contains("switch") or name.contains("joy-con"): return "nintendo"
+	return "xbox"
 
 func _anchor(h: float, v: float) -> void:
 	var extra := size - Vector2(1440, 900) * _scale

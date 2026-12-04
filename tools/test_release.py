@@ -17,6 +17,7 @@ CASES = [
     ("startup_transition", "startup", "cats", 1, 0),
     ("intro", "title", "cats", 1, 0),
     ("settings", "settings", "cats", 1, 0),
+    ("how_to_play", "controls", "cats", 1, 0),
     ("character_select", "characters", "cats", 1, 0),
     ("character_select_luna", "characters", "cats", 1, 1),
     ("character_select_milo", "characters", "cats", 1, 2),
@@ -105,7 +106,7 @@ for name, screen, mode, course, character in selected_cases:
     print(name + ": " + str(result.returncode), flush=True)
     for line in output.splitlines():
         if "QA_DRIVE" in line or "QA_FRAME_TIMES" in line: print(line, flush=True)
-    expected_state = "splash" if screen == "splash" else "menu" if screen in ("startup", "title", "settings", "characters", "tracks", "garage") else "results" if screen == "results" else "racing"
+    expected_state = "splash" if screen == "splash" else "menu" if screen in ("startup", "title", "settings", "controls", "characters", "tracks", "garage") else "results" if screen == "results" else "racing"
     expected_marker = f"QA_STATE {expected_state} screen={screen} mode={mode} character={character} difficulty={difficulty}"
     expected_animation = "QA_GARAGE state=boost" if name == "mak_doong_garage_boost" else "QA_GARAGE state=brake" if name == "zizi_garage_brake" else ""
     expected_spins = {

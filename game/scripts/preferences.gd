@@ -1,6 +1,8 @@
 extends RefCounted
 
-var values: Dictionary = {"master_volume": 0.7, "music_volume": 0.55, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0}
+var values: Dictionary = {"master_volume": 0.7, "music_volume": 0.55, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0, "key_bindings": {}}
+## Actions whose main keyboard key can be changed in How to play.
+const REBINDABLE := ["r_gas", "r_brake", "r_left", "r_right", "r_drift", "r_item", "r_boost", "r_look", "r_reset"]
 var records: Dictionary = {}
 const TRACKS := 12
 const CUPS := 4
@@ -33,6 +35,13 @@ func load_data() -> void:
 			if value is int: values[key] = clampi(value, 2, 4)
 		elif key == "graphics_quality":
 			if value is int: values[key] = clampi(value, 0, 2)
+		elif key == "key_bindings":
+			var bindings := {}
+			if value is Dictionary:
+				for action in value:
+					if action in REBINDABLE and value[action] is int and value[action] > 0 and value[action] < 0x1000000 and value[action] != KEY_ESCAPE:
+						bindings[action] = value[action]
+			values[key] = bindings
 		elif value is bool: values[key] = value
 	selected_character = clampi(int(config.get_value("racer", "character", 0)), 0, 7)
 	selected_course = clampi(int(config.get_value("racer", "course", 1)), 0, TRACKS - 1)
