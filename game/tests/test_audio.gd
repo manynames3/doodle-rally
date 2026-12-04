@@ -14,7 +14,7 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
-	for name in ["desk", "castle", "sky"]:
+	for name in ["desk", "castle", "sky", "menu"]:
 		var stream := load("res://assets/music/%s.wav" % name) as AudioStreamWAV
 		check(is_instance_valid(stream), "%s soundtrack loads" % name)
 		if not is_instance_valid(stream):
@@ -46,5 +46,9 @@ func run() -> void:
 	var second_track := sound._music_active
 	sound._process(sound._music_fade_seconds)
 	check(sound._music_gain[second_track] >= 0.99 and sound._music_gain[first_track] <= 0.001, "course changes crossfade cleanly to the new arrangement")
+	sound.final_lap()
+	check(is_equal_approx(sound._music_players[sound._music_active].pitch_scale, sound.FINAL_LAP_TEMPO), "final lap lifts the race theme's tempo")
+	sound.play_theme(sound.MENU_THEME)
+	check(sound._music_players[0].pitch_scale == 1.0 and sound._music_players[1].pitch_scale == 1.0, "a new theme plays at normal tempo")
 	print("AUDIO QA: %d checks; %d failures" % [checks, failures])
 	quit(1 if failures else 0)

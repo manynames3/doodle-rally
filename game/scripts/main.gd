@@ -113,7 +113,7 @@ func _begin_title() -> void:
 	state = "menu"
 	menu.show()
 	menu.show_title()
-	sound.play_theme(1)
+	sound.play_theme(Sound.MENU_THEME)
 
 const DEFAULT_KEYS := {"r_left": [KEY_A, KEY_LEFT], "r_right": [KEY_D, KEY_RIGHT], "r_gas": [KEY_W, KEY_UP], "r_brake": [KEY_S, KEY_DOWN], "r_drift": [KEY_SPACE], "r_boost": [KEY_SHIFT], "r_item": [KEY_E], "r_reset": [KEY_R], "r_pause": [KEY_ESCAPE], "r_look": [KEY_C]}
 
@@ -260,6 +260,7 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 		var kart: Node3D = load("res://scripts/kart_visual.gd").new()
 		race_root.add_child(kart)
 		kart.build(int(r.character), racer_mode)
+		if karts.size() >= players and players == 1: sound.attach_rival_engine(kart)
 		karts.append(kart)
 	_ghost_run.clear()
 	_ghost_cursor = 0
@@ -452,6 +453,7 @@ func _physics_process(dt: float) -> void:
 			if kind == "treat_toss": objects.launch_treat_toss(int(event.from), bool(preferences.values.reduced_motion))
 			var who := clampi(int(event.get("player", 0)), 0, huds.size() - 1)
 			if event.has("text") and kind != "finish": huds[who].announce(str(event.text))
+			if kind == "lap" and str(event.get("text", "")) == "FINAL LAP!" and who == 0: sound.final_lap()
 			sound.event(kind)
 			var pad := controller if players == 1 else _pad_for(who)
 			if pad >= 0 and not bool(preferences.values.reduced_motion) and kind in ["hit", "wall", "boost", "drift"] and not _qa:
@@ -461,6 +463,9 @@ func _physics_process(dt: float) -> void:
 		objects.update_visuals(dt, bool(preferences.values.reduced_motion))
 		for h in huds: h.countdown = countdown
 		sound.update_engine(float(sim.racers[0].speed), true)
+		var rival_speeds: Array[float] = []
+		for i in range(1, sim.racers.size()): rival_speeds.append(float(sim.racers[i].speed))
+		sound.update_rivals(rival_speeds)
 
 func _process(dt: float) -> void:
 	if state in ["racing", "countdown"]:
@@ -638,6 +643,7 @@ func _pause(reason: String = "") -> void:
 	state = "paused"
 	world.set_animations_enabled(false)
 	sound.update_engine(0, true, true)
+	sound.stop_rivals()
 	var box := _overlay_box("TAKE A PIT STOP", "Your race is right here when you're ready." if reason.is_empty() else reason)
 	_add_button(box, "Resume race", _resume, true)
 	_add_button(box, "Restart race", func(): _start_race(character, course))
@@ -674,6 +680,7 @@ func _show_trial_results() -> void:
 func _show_results() -> void:
 	state = "results"
 	sound.update_engine(0, false)
+	sound.stop_rivals()
 	if trial:
 		_show_trial_results()
 		return
@@ -757,7 +764,7 @@ func _back_to_tracks() -> void:
 	state = "menu"
 	menu.show()
 	menu.show_tracks()
-	sound.play_theme(1)
+	sound.play_theme(Sound.MENU_THEME)
 
 func _back_to_title() -> void:
 	trial = false
@@ -767,7 +774,7 @@ func _back_to_title() -> void:
 	state = "menu"
 	menu.show()
 	menu.show_title()
-	sound.play_theme(1)
+	sound.play_theme(Sound.MENU_THEME)
 
 func _clear_race() -> void:
 	_graphics_window_size = Vector2i.ZERO
@@ -775,6 +782,7 @@ func _clear_race() -> void:
 	get_viewport().scaling_3d_scale = 1.0
 	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	sound.update_engine(0, false)
+	sound.clear_rivals()
 	for h in huds:
 		if is_instance_valid(h) and h.get_parent() == ui_layer:
 			ui_layer.remove_child(h)
