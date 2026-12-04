@@ -1,0 +1,76 @@
+# Doodle Rally — Cat Racers · store page kit
+
+Everything here is ready to paste into Steam (or itch.io). Capsule art is in
+`store/capsules/` (rebuild with `python3 tools/make_capsules.py`). The trailer
+is built with `tools/make_trailer.py`. Real-GPU screenshots come from the
+**Store screenshots** workflow (Actions tab), which captures them under Metal.
+
+## Short description (Steam: 300 characters max)
+
+Eight cats, twelve tracks, one very loud catnip turbo. Drift through a desk
+dojo, an alpine quarry and a neon city in a bright arcade kart racer. Race the
+cups solo, beat your own ghost in time trial, or go head to head in couch
+split-screen.
+
+## About this game
+
+**Doodle Rally — Cat Racers** is a cheerful arcade kart racer starring eight
+cats with their own handling: the all-rounder, the speedster, the drifter, the
+trickster and more.
+
+- **12 tracks, 4 cups.** Desk-sized speedways, alpine quarries with waterfalls
+  and rope bridges, and a neon city at night. Win a podium to open the next cup,
+  then take on the Zoomies Cup's reversed runs.
+- **8 items with a twist.** Flying fish, yarn balls, catnip turbo, bubble
+  shields, the Purrquake, Feather Fan, Treat Trail, and Pawfect Parry to bounce
+  an attack back at its sender.
+- **Drift and boost.** Hold a drift for a mini-turbo, chain boost strips, and
+  spend Paw Power when you need it.
+- **Couch split-screen.** Two players, one keyboard or a controller each.
+- **Time trial ghosts.** Your best run on every track is saved and raced as a
+  ghost, with a live ahead/behind readout.
+- **Block Racers.** Swap the cats for a blocky crew on the same tracks.
+- **Play your way.** Three difficulties, auto-accelerate, reduced motion,
+  rebindable keys, and Xbox, PlayStation and Switch Pro controller support.
+
+## Suggested tags
+
+Racing, Arcade, Kart Racing, Cute, Cats, Local Multiplayer, Split Screen,
+Family Friendly, Colorful, Casual, Controller, Singleplayer.
+
+## System requirements (minimum, unverified on real hardware)
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| OS | Windows 10 64-bit | macOS 11 (Intel), macOS 13 (Apple silicon) | Recent 64-bit distribution |
+| Graphics | Direct3D 12 or Vulkan 1.0 GPU | Metal GPU | Vulkan 1.0 GPU |
+| Memory | 4 GB | 4 GB | 4 GB |
+| Storage | 500 MB | 500 MB | 500 MB |
+
+Confirm these on a real mid-range PC and an M1 Mac before publishing; the
+builds have only been run on hosted CI machines.
+
+## Pricing
+
+$9.99 base price, with a 10–15% launch discount, fits the content (12 tracks,
+split-screen, time trial) against similar indie kart racers. Regional pricing:
+use Steam's recommended conversions.
+
+## Before you submit — checks only you can do
+
+1. **AI-generated content disclosure.** The menu backgrounds, course postcards,
+   title key art (and so the capsules), and several material textures were made
+   with an image-generation tool (see `docs/ASSET_PROVENANCE.md`). Steam's
+   content survey requires declaring pre-generated AI content. Answer it
+   accurately, or replace those images with commissioned art.
+2. **Block Racers mode.** Keep its store copy and art clearly original (no
+   references to other block-building games), as above.
+3. **Licence.** The repository has no licence yet. Choose one (or keep it
+   proprietary) before publishing.
+4. **Mac notarization.** Add the Developer ID secrets listed in
+   `docs/RELEASING.md`, or Mac players will see a Gatekeeper warning.
+5. **Steamworks.** The $100 app fee, store page review (allow a few business
+   days), and a build upload via SteamPipe. The game does not yet use the
+   Steamworks SDK, so Steam achievements and cloud saves are not wired up.
+6. **Library hero.** `library_hero.png` is upscaled from 1672-pixel key art.
+   Replace it with a native 3840×1240 render before launch.

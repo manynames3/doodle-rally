@@ -492,10 +492,19 @@ func _controls() -> Dictionary:
 		throttle = maxf(throttle, Input.get_joy_axis(controller, JOY_AXIS_TRIGGER_RIGHT))
 		brake = maxf(brake, Input.get_joy_axis(controller, JOY_AXIS_TRIGGER_LEFT))
 	if bool(preferences.values.auto_accelerate): throttle = 1.0
+	var trailer_item := false
+	var trailer_boost := false
 	if _qa_driver:
 		var r: Dictionary = sim.racers[0]
 		steer = clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1)
 		throttle = 1
+		if "--qa-trailer" in OS.get_cmdline_user_args():
+			# Trailer footage: fire items and boosts on a rhythm so clips show action.
+			var tick := int(float(sim.race_time) * 60.0)
+			trailer_item = tick % 150 == 40
+			trailer_boost = tick % 240 == 100
+	if trailer_item or trailer_boost:
+		return {"steer": steer, "throttle": throttle, "brake": 0.0, "drift": false, "boost": trailer_boost, "item": trailer_item, "reset": false}
 	return {"steer": steer, "throttle": throttle, "brake": brake, "drift": Input.is_action_pressed("r_drift"), "boost": Input.is_action_just_pressed("r_boost"), "item": Input.is_action_just_pressed("r_item"), "reset": Input.is_action_just_pressed("r_reset")}
 
 ## Split-screen pad owner: with two pads each player has one; with one pad it
@@ -526,6 +535,12 @@ func _controls_for(player: int) -> Dictionary:
 		held.item = held.item or Input.is_joy_button_pressed(pad, JOY_BUTTON_X)
 		held.reset = held.reset or Input.is_joy_button_pressed(pad, JOY_BUTTON_Y)
 	if bool(preferences.values.auto_accelerate): throttle = 1.0
+	if _qa_driver:
+		var r: Dictionary = sim.racers[player]
+		steer = clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1)
+		throttle = 1.0
+		if "--qa-trailer" in OS.get_cmdline_user_args():
+			held.item = int(float(sim.race_time) * 60.0) % 150 == 40 + player * 30
 	# Press edges per player, since the shared actions cannot tell pads apart.
 	var pressed := {}
 	for key in held: pressed[key] = bool(held[key]) and not bool(_pad_previous[player].get(key, false))

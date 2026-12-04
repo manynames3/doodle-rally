@@ -27,6 +27,7 @@ jobs:
         run: python3 tools/export_mac.py --godot "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" --template "$RUNNER_TEMP/macos.zip"
       - name: Capture
         env:
+          QA_ANY_SIZE: "1"
           CASES: ${{ inputs.cases || 'intro character_select track_select_whisker desktop_race quarry_race glitch_race pinecone_pass_race packet_drift_race purrquake_race split_screen_race time_trial_race results_zizi' }}
         run: |
           args=()
