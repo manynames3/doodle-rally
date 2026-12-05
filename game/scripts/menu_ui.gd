@@ -84,7 +84,7 @@ func _ready() -> void:
 func _configure_ui_input() -> void:
 	# Godot 4.7 platform defaults may contain only keyboard events. Bind all
 	# controllers explicitly; leave existing keyboard bindings intact.
-	var buttons := {"ui_accept":JOY_BUTTON_A,"ui_cancel":JOY_BUTTON_B,"ui_select":JOY_BUTTON_X,"ui_left":JOY_BUTTON_DPAD_LEFT,"ui_right":JOY_BUTTON_DPAD_RIGHT,"ui_up":JOY_BUTTON_DPAD_UP,"ui_down":JOY_BUTTON_DPAD_DOWN}
+	var buttons := {"ui_accept":JOY_BUTTON_A,"ui_cancel":JOY_BUTTON_B,"ui_select":JOY_BUTTON_X,"ui_left":JOY_BUTTON_DPAD_LEFT,"ui_right":JOY_BUTTON_DPAD_RIGHT,"ui_up":JOY_BUTTON_DPAD_UP,"ui_down":JOY_BUTTON_DPAD_DOWN,"ui_focus_prev":JOY_BUTTON_LEFT_SHOULDER,"ui_focus_next":JOY_BUTTON_RIGHT_SHOULDER}
 	for action: String in buttons:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action,0.4)
@@ -252,39 +252,34 @@ func _name_for(character: int) -> String:
 func _wood_button(text: String, rect: Rect2, callback: Callable, icon_name: String, primary: bool = false) -> Button:
 	var button := _button(_stage,"",rect,callback,primary)
 	button.name = "Menu_" + text.replace(" ","_")
-	button.tooltip_text = text
+	# Only the wooden board shows; the selected board lights up instead of a box.
+	for state in ["normal","hover","pressed","focus","disabled"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	var sign := Control.new()
 	sign.set_script(WoodSign)
 	sign.position = Vector2(4,4)
 	sign.size = rect.size - Vector2(8,8)
-	sign.tint = Color("f4c763") if primary else Color("825532")
+	sign.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(sign)
 	var icon := Control.new()
 	icon.set_script(MenuIcon)
 	icon.kind = icon_name
-	icon.color = INK if primary else CREAM
 	icon.position = Vector2(18,10)
 	icon.size = Vector2(44,44)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sign.add_child(icon)
-	var text_label := _label(sign,text,Rect2(80,0,rect.size.x-94,rect.size.y-10),32,INK if primary else CREAM)
-	var illuminate := func():
-		sign.tint = Color("f9d268")
-		icon.color = INK
+	var text_label := _label(sign,text,Rect2(80,0,rect.size.x-94,rect.size.y-10),32,CREAM)
+	var paint := func(lit: bool):
+		sign.tint = Color("f9d268") if lit else Color("825532")
+		icon.color = INK if lit else CREAM
+		text_label.add_theme_color_override("font_color",INK if lit else CREAM)
 		icon.queue_redraw()
-		text_label.add_theme_color_override("font_color",INK)
 		sign.queue_redraw()
-	var relax := func():
-		if button.has_focus() or button.is_hovered():
-			return
-		sign.tint = Color("f4c763") if primary else Color("825532")
-		icon.color = INK if primary else CREAM
-		icon.queue_redraw()
-		text_label.add_theme_color_override("font_color",INK if primary else CREAM)
-		sign.queue_redraw()
-	button.mouse_entered.connect(illuminate)
-	button.focus_entered.connect(illuminate)
-	button.mouse_exited.connect(relax)
-	button.focus_exited.connect(relax)
+	paint.call(false)
+	# The mouse moves the selection, so exactly one board is lit at a time.
+	button.mouse_entered.connect(button.grab_focus)
+	button.focus_entered.connect(paint.bind(true))
+	button.focus_exited.connect(paint.bind(false))
 	return button
 
 func _start_cats() -> void:
@@ -515,6 +510,7 @@ func show_tracks() -> void:
 	trial_button.focus_mode = Control.FOCUS_NONE
 	trial_button.tooltip_text = "Solo run against the ghost of your best lap time"
 	trial_button.add_theme_font_size_override("font_size", 20)
+	_label(_stage, "Q / E or LB / RB  Cup     •     ←  →  Track     •     ↑  ↓  Level     •     C / Y  Cup ×3     •     T / X  Time trial", Rect2(440, 175, 962, 24), 16, CREAM, true).name = "KeyHints"
 	var tracks := Data.cup_tracks(cup)
 	for slot in range(3):
 		var course: int = tracks[slot]
@@ -534,7 +530,9 @@ func show_tracks() -> void:
 		var art := TextureRect.new()
 		art.position = Vector2(8,8)
 		art.size = Vector2(408,295)
-		art.texture = load(ART + THEME_ART[theme])
+		# The three original courses keep their painted postcards; the rest show the track itself.
+		var track_art := ART + "tracks/track_%02d.jpg" % course
+		art.texture = load(track_art if ResourceLoader.exists(track_art) else ART + THEME_ART[theme])
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -865,6 +863,9 @@ func _main_key(action: String) -> int:
 		if event is InputEventKey: return event.physical_keycode
 	return 0
 
+func _key_down(event: InputEvent, code: Key) -> bool:
+	return event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == code or event.keycode == code)
+
 func _input(event: InputEvent) -> void:
 	if not visible or screen == "loading":
 		return
@@ -886,6 +887,22 @@ func _input(event: InputEvent) -> void:
 		return
 	if screen != "characters" and screen != "tracks" and screen != "garage":
 		return
+	if screen == "tracks":
+		var cup_step := 0
+		if event.is_action_pressed("ui_focus_prev") or _key_down(event, KEY_Q): cup_step = -1
+		elif event.is_action_pressed("ui_focus_next") or _key_down(event, KEY_E): cup_step = 1
+		if cup_step != 0:
+			_choose_cup(posmod(selected_course / 3 + cup_step, Data.CUPS.size()))
+			get_viewport().set_input_as_handled()
+			return
+		if _key_down(event, KEY_C) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y):
+			_launch_cup()
+			get_viewport().set_input_as_handled()
+			return
+		if _key_down(event, KEY_T) or (event is InputEventJoypadButton and event.is_action_pressed("ui_select")):
+			_launch_trial()
+			get_viewport().set_input_as_handled()
+			return
 	if screen == "tracks" and (event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down")):
 		_choose_difficulty(clampi(int(preferences.difficulty) + (-1 if event.is_action_pressed("ui_up") else 1),2,4))
 		get_viewport().set_input_as_handled()
