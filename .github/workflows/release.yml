@@ -22,8 +22,8 @@ jobs:
       - name: Download Godot 4.7.2 and export templates
         run: |
           base=https://github.com/godotengine/godot/releases/download/4.7.2-stable
-          curl -sSL -o godot.zip "$base/Godot_v4.7.2-stable_macos.universal.zip"
-          curl -sSL -o templates.tpz "$base/Godot_v4.7.2-stable_export_templates.tpz"
+          curl -fsSL --retry 5 --retry-all-errors -o godot.zip "$base/Godot_v4.7.2-stable_macos.universal.zip"
+          curl -fsSL --retry 5 --retry-all-errors -o templates.tpz "$base/Godot_v4.7.2-stable_export_templates.tpz"
           unzip -q godot.zip -d "$RUNNER_TEMP"
           unzip -q -j templates.tpz templates/macos.zip -d "$RUNNER_TEMP"
           rm godot.zip templates.tpz
