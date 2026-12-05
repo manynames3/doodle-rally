@@ -2,8 +2,9 @@
 
 Everything here is ready to paste into Steam (or itch.io). Capsule art is in
 `store/capsules/` (rebuild with `python3 tools/make_capsules.py`). The trailer
-is built with `tools/make_trailer.py`. Real-GPU screenshots come from the
-**Store screenshots** workflow (Actions tab), which captures them under Metal.
+is built with `tools/make_trailer.py`. The 1920×1080 screenshots in
+`store/screenshots/` come from `tools/test_render.py --size 1920x1080`, which
+runs the game's own Forward+ renderer.
 
 ## Short description (Steam: 300 characters max)
 
