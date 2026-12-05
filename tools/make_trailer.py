@@ -29,7 +29,8 @@ for index, (caption, course, character, extra) in enumerate(CLIPS):
     avi = work / f"clip{index}.avi"
     subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", args.godot, "--path", str(ROOT / "game"),
         "--rendering-driver", "vulkan", "--audio-driver", "Dummy", "--resolution", "1280x720",
-        "--write-movie", str(avi), "--fixed-fps", "30", "--",
+        # The frame cap ends a run even if the game fails before its QA quit.
+        "--write-movie", str(avi), "--fixed-fps", "30", "--quit-after", "420", "--",
         "--qa", "--qa-screen=drive", "--qa-course=%d" % course, "--qa-character=%d" % character,
         "--qa-distance=%d" % (120 + index * 90), "--qa-trailer", "--qa-quit", *extra],
         check=True, capture_output=True, timeout=1800, env=dict(os.environ, HOME=str(work)))
