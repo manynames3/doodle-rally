@@ -1,4 +1,14 @@
-# Build status — November 26, 2026
+# Build status — December 4, 2026
+
+## Doodle Rally — Cat Racers 1.6.0
+
+Adds nine tracks (12 in all) in four cups with podium unlocks, two-player split-screen, time trial with ghost replays, key rebinding with PlayStation and Switch labels, earnable kart paints, a menu theme, a final-lap tempo lift and positional rival engines. Fixes the wheel strobe at speed and the thrown fish sweeping through the camera.
+
+All **984 counted functional checks** passed across the seven source suites, with three temporal collision replays and zero violations. The world suite also builds all 12 tracks in both modes and races each one to the finish with seven Hard rivals, races a two-player split-screen to the end, and runs a time trial. GitHub Actions runs these on every push and builds the Mac, Windows and Linux apps; the Linux build passes the render smoke test and the Windows build races on a hosted Windows machine under Direct3D 12.
+
+The new tracks cost about the same to draw as the originals of their theme (0.82–0.99 M triangles on desk and neon layouts, 2.5–2.8 M on quarry layouts, in the standard QA frame). Split-screen draws roughly twice that (6.5 M on a quarry layout), so it drops ambient occlusion and uses two shadow cascades.
+
+Not verified: frame rate on physical hardware, especially split-screen; controllers on real devices; notarization. GitHub's hosted Macs expose an Apple5-class virtual GPU on which Godot's Metal shaders exceed the 16-sampler limit and textured scenery draws black, so they cannot validate the 3D scenes. The materials involved are unchanged since 1.5.0. Check the Mac build on a real Mac before release. See `docs/releases/1.6.0.md`.
 
 ## Doodle Rally — Cat Racers 1.5.0
 

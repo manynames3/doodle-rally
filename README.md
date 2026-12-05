@@ -6,7 +6,22 @@ The current source and builds are version **1.6.0**; see the [1.6.0 notes](docs/
 
 ## Screenshots
 
-The visual review gallery is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md). All captures are 1280×800.
+1.6.0, 1920×1080, from the game's own Forward+ renderer ([all store screenshots](store/screenshots/)):
+
+<table>
+  <tr>
+    <td><img src="store/screenshots/02_quarry_race.jpg" alt="Block Quarry race" width="320"></td>
+    <td><img src="store/screenshots/03_split_screen_race.jpg" alt="Two-player split-screen on Pinecone Pass" width="320"></td>
+    <td><img src="store/screenshots/04_glitch_race.jpg" alt="Glitch Core race in the neon city" width="320"></td>
+  </tr>
+  <tr>
+    <td><img src="store/screenshots/06_time_trial_race.jpg" alt="Time trial on Lakeside Sweep" width="320"></td>
+    <td><img src="store/screenshots/08_packet_drift_race.jpg" alt="Packet Drift, a new neon layout" width="320"></td>
+    <td><img src="store/screenshots/14_zizi_garage.jpg" alt="Garage with earnable paints" width="320"></td>
+  </tr>
+</table>
+
+The 1.5.0 review gallery follows. The visual review gallery is in [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md). All captures are 1280×800.
 
 <table>
   <tr>
