@@ -71,6 +71,11 @@ use Steam's recommended conversions.
    `docs/RELEASING.md`, or Mac players will see a Gatekeeper warning.
 5. **Steamworks.** The $100 app fee, store page review (allow a few business
    days), and a build upload via SteamPipe. The game does not yet use the
-   Steamworks SDK, so Steam achievements and cloud saves are not wired up.
+   Steamworks SDK, so Steam achievements are not wired up. Cloud saves work
+   without the SDK: in Steamworks, enable **Steam Auto-Cloud** for the save
+   folder. Godot keeps it in the user data folder for the app name
+   "Doodle Rally Cat Racers" (`~/Library/Application Support/` on Mac,
+   `%APPDATA%` on Windows, `~/.local/share/` on Linux): `rally_3d.cfg` and
+   the `ghost_*.bin` files.
 6. **Library hero.** `library_hero.png` is upscaled from 1672-pixel key art.
    Replace it with a native 3840×1240 render before launch.

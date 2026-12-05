@@ -378,11 +378,12 @@ func _apply_race_graphics() -> void:
 		_adapt = adapt_start(scale, 0.50 if quality == 0 else 0.65)
 	for environment_node in world.find_children("*", "WorldEnvironment", true, false):
 		var scene_environment := environment_node as WorldEnvironment
-		scene_environment.environment.ssao_enabled = quality > 0
+		# Split-screen draws the scene twice; drop ambient occlusion to pay for it.
+		scene_environment.environment.ssao_enabled = quality > 0 and players == 1
 	for light_node in world.find_children("*", "DirectionalLight3D", true, false):
 		var light := light_node as DirectionalLight3D
 		if light.shadow_enabled:
-			light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 2 and players == 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 static func adapt_start(scale: float, minimum: float) -> Dictionary:
 	return {"scale": scale, "ceiling": 1.0, "floor": minimum, "calm": 0, "dropped": false, "last_ms": 0.0}

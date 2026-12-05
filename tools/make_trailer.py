@@ -27,7 +27,7 @@ work = Path(tempfile.mkdtemp(prefix="trailer-"))
 parts = []
 for index, (caption, course, character, extra) in enumerate(CLIPS):
     avi = work / f"clip{index}.avi"
-    subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1280x720x24", args.godot, "--path", str(ROOT / "game"),
+    subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24", args.godot, "--path", str(ROOT / "game"),
         "--rendering-driver", "vulkan", "--audio-driver", "Dummy", "--resolution", "1280x720",
         "--write-movie", str(avi), "--fixed-fps", "30", "--",
         "--qa", "--qa-screen=drive", "--qa-course=%d" % course, "--qa-character=%d" % character,
@@ -35,9 +35,10 @@ for index, (caption, course, character, extra) in enumerate(CLIPS):
         check=True, capture_output=True, timeout=1800, env=dict(os.environ, HOME=str(work)))
     part = work / f"part{index}.mp4"
     text = caption.replace(":", r"\:")
-    # Skip the first second (the pack settles), then caption the clip.
+    # Skip the first second (the pack settles), then caption the clip. The virtual
+    # screen is larger than the window: a too-small one keeps the project's 1280x800.
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", "1.2", "-t", str(args.seconds), "-i", str(avi),
-        "-vf", f"drawtext=fontfile={FONT}:text='{text}':fontsize=54:fontcolor=0xfff6dc:borderw=5:bordercolor=0x221814:x=(w-tw)/2:y=h-120:enable='between(t,0.3,{args.seconds - 0.3})',fade=in:0:8,fade=out:st={args.seconds - 0.27}:d=0.27",
+        "-vf", "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2," + f"drawtext=fontfile={FONT}:text='{text}':fontsize=54:fontcolor=0xfff6dc:borderw=5:bordercolor=0x221814:x=(w-tw)/2:y=h-120:enable='between(t,0.3,{args.seconds - 0.3})',fade=in:0:8,fade=out:st={args.seconds - 0.27}:d=0.27",
         "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", "30", str(part)], check=True)
     parts.append(part)
     print("clip", index, caption, flush=True)

@@ -307,7 +307,15 @@ func update_visuals(dt: float, reduced: bool = false) -> void:
 		p.time = float(p.time) + dt
 		var t := clampf(float(p.time) / .45, 0, 1)
 		var destination: Vector3 = _sim.racers[int(p.target)].position + Vector3.UP * 1.8
-		p.node.position = (p.start as Vector3).lerp(destination, t) + Vector3.UP * sin(t * PI) * 3
+		# Launch from where the thrower is now, not where it was: at race speed a
+		# fixed start point falls behind the chase camera and the fish sweeps
+		# through the lens as a large white slab.
+		var origin: Vector3 = _sim.racers[int(p.from)].position + Vector3.UP * 2
+		var previous: Vector3 = p.node.position
+		p.node.position = origin.lerp(destination, t) + Vector3.UP * sin(t * PI) * 3
+		var step: Vector3 = p.node.position - previous
+		if Vector2(step.x, step.z).length_squared() > 0.0001:
+			p.node.look_at(p.node.position + step, Vector3.UP)
 		if t >= 1: p.node.queue_free()
 	projectiles = projectiles.filter(func(p: Dictionary) -> bool: return float(p.time) < .45)
 	for wave in waves:
@@ -344,7 +352,7 @@ func launch_fish(from: int, to: int) -> void:
 	var start: Vector3 = _sim.racers[from].position + Vector3.UP * 2
 	fish.position = start
 	add_child(fish)
-	projectiles.append({"node": fish, "start": start, "target": to, "time": 0.0})
+	projectiles.append({"node": fish, "from": from, "target": to, "time": 0.0})
 
 func launch_purr_wave(from: int) -> void:
 	var node := Node3D.new()
