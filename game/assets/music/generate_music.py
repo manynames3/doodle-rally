@@ -9,7 +9,7 @@ BARS = 64
 OUT = Path(__file__).parent
 
 # Tracks replaced by looped Suno recordings (tools/loop_music.py); regenerating leaves them alone.
-RECORDED = {"castle", "sky", "seaside"}
+RECORDED = {"desk", "castle", "sky", "seaside"}
 
 PROFILES = {
     "desk": {
