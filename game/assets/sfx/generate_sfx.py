@@ -8,6 +8,10 @@ RATE = 22050
 OUT = Path(__file__).parent
 
 
+# Clips replaced by Kenney CC0 recordings; regenerating leaves them alone.
+RECORDED = {"click", "bump", "wall", "hit"}
+
+
 def hz(note: float) -> float:
     return 440.0 * 2.0 ** ((note - 69.0) / 12.0)
 
@@ -83,6 +87,8 @@ class Clip:
         self._add(start, signal * np.maximum(0.0, env), gain, pan)
 
     def finish(self, name: str, seed_offset: int = 0) -> None:
+        if name in RECORDED:
+            return  # these clips are Kenney CC0 recordings (docs/ASSET_PROVENANCE.md); keep them
         dry = self.samples.copy()
         for delay_s, amount, swap in [(0.043, 0.09, True), (0.091, 0.05, False), (0.137, 0.025, True)]:
             delay = round(delay_s * RATE)
