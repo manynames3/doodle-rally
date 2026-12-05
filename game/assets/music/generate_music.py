@@ -8,6 +8,9 @@ RATE = 22050
 BARS = 64
 OUT = Path(__file__).parent
 
+# Tracks replaced by looped Suno recordings (tools/loop_music.py); regenerating leaves them alone.
+RECORDED = {"desk", "castle", "sky", "seaside", "menu"}
+
 PROFILES = {
     "desk": {
         "bpm": 130,
@@ -157,6 +160,8 @@ def drum(mix: np.ndarray, start: float, kind: str, gain: float, pan: float,
 
 
 def write_track(name: str, profile: dict) -> None:
+    if name in RECORDED:
+        return  # replaced by a looped Suno track (docs/ASSET_PROVENANCE.md); keep it
     bpm = profile["bpm"]
     beat = 60.0 / bpm
     bar_time = 4.0 * beat
