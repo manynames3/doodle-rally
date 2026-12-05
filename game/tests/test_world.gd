@@ -120,4 +120,15 @@ func _initialize() -> void:
 	print("PARTY_RACE ", [party.racers[0].finish_time, party.racers[3].finish_time])
 	root.remove_child(party_world)
 	party_world.free()
+	# The sculpted tire must close all the way round: a gap shows the tread
+	# blocks through it, which flickers like ghosting as the wheel spins.
+	var tire: ArrayMesh = load("res://scripts/kart_cat_sculpt.gd").tire()
+	var angles: Array[float] = []
+	for vertex: Vector3 in tire.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		angles.append(fposmod(atan2(vertex.z, vertex.y), TAU))
+	angles.sort()
+	var widest := TAU - angles[-1] + angles[0]
+	for i in range(1, angles.size()): widest = maxf(widest, angles[i] - angles[i - 1])
+	assert(widest < deg_to_rad(12.0), "Tire mesh has no angular gap")
+	print("TIRE_GAP_DEG ", snappedf(rad_to_deg(widest), 0.1))
 	quit()

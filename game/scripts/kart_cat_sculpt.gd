@@ -147,8 +147,8 @@ static func tire() -> ArrayMesh:
 		for segment: int in range(44):
 			for corner: int in [0,2,1,1,2,3]:
 				var p: Vector2 = profile[ring+corner/2]
-				var a: float = (segment+corner%2)*TAU/72.0
-				surface.set_uv(Vector2(float(segment+corner%2)/72.0,float(ring+corner/2)/float(profile.size()-1)))
+				var a: float = (segment+corner%2)*TAU/44.0
+				surface.set_uv(Vector2(float(segment+corner%2)/44.0,float(ring+corner/2)/float(profile.size()-1)))
 				surface.add_vertex(Vector3(p.x,cos(a)*p.y,sin(a)*p.y))
 	surface.index()
 	surface.generate_normals()
