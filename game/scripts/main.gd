@@ -69,7 +69,7 @@ var _ghost_cursor := 0
 var startup_splash: CanvasLayer
 
 func _ready() -> void:
-	get_window().title = "Doodle Rally — Cat Racers · 1.6.1"
+	get_window().title = "Doodle Rally — Cat Racers · 1.6.2"
 	_qa = "--qa" in OS.get_cmdline_user_args()
 	preferences.enabled = not _qa
 	preferences.load_data()
@@ -775,21 +775,7 @@ func _show_results() -> void:
 	var box := _overlay_box(title_text, subtitle, 760)
 	if record: _add_label(box, "NEW PERSONAL BEST", 28, Color("ffdc64"))
 	if not unlocked_text.is_empty(): _add_label(box, unlocked_text, 28, Color("7fe8a0"))
-	var results := GridContainer.new()
-	results.columns = 3
-	results.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	results.add_theme_constant_override("h_separation", 36)
-	results.add_theme_constant_override("v_separation", 1)
-	box.add_child(results)
-	for i in range(8):
-		var id: int = sim.standings()[i]
-		var r: Dictionary = sim.racers[id]
-		var color := Color("ffdf66") if id == 0 else Color("8fc8ff") if id < int(sim.humans) else Color("eee9dc")
-		_add_label(results, "%02d" % [i + 1], 22, color)
-		var name_text: String = Data.BLOCK_NAMES[int(r.character)] if racer_mode == "minecraft" else Data.NAMES[int(r.character)]
-		if id < int(sim.humans): name_text = ("You · " if players == 1 else "P%d · " % (id + 1)) + name_text
-		_add_label(results, name_text, 22, color)
-		_add_label(results, Data.time_string(float(r.finish_time)) if float(r.finish_time) >= 0 else "On track", 22, color)
+	_results_podium(box)
 	if in_cup:
 		var table: Array = _cup_standings()
 		var lines: PackedStringArray = []
@@ -811,6 +797,88 @@ func _show_results() -> void:
 		_add_button(box, "Race again", func(): _start_race(character, course), true)
 	_add_button(box, "Choose track", _back_to_tracks)
 	_add_button(box, "Intro menu", _back_to_title)
+
+## Top three on a podium with portraits; everyone else in a compact list.
+func _results_podium(box: VBoxContainer) -> void:
+	var order: Array = sim.standings()
+	var winner_time := float(sim.racers[order[0]].finish_time)
+	var podium := HBoxContainer.new()
+	podium.alignment = BoxContainer.ALIGNMENT_CENTER
+	podium.add_theme_constant_override("separation", 14)
+	box.add_child(podium)
+	for place in [2, 1, 3]:
+		var step := _result_card(order[place - 1], place, winner_time, true)
+		step.size_flags_vertical = Control.SIZE_SHRINK_END  # the winner stands tallest
+		podium.add_child(step)
+	var rest := GridContainer.new()
+	rest.columns = 2
+	rest.add_theme_constant_override("h_separation", 8)
+	rest.add_theme_constant_override("v_separation", 4)
+	box.add_child(rest)
+	for place in range(4, 9):
+		var card := _result_card(order[place - 1], place, winner_time, false)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rest.add_child(card)
+
+func _result_card(id: int, place: int, winner_time: float, on_podium: bool) -> Control:
+	var r: Dictionary = sim.racers[id]
+	var human := id < int(sim.humans)
+	var medal: Color = [Color("ffd34d"), Color("d9e2ea"), Color("e09a5a")][place - 1] if place <= 3 else Color("6d7b80")
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("33302a") if human else Color("2a3438")
+	style.border_color = Color("ffdc64") if human else (medal if on_podium else Color(1, 1, 1, 0.08))
+	style.set_border_width_all(3 if human or on_podium else 1)
+	style.set_corner_radius_all(14 if on_podium else 9)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 8 if on_podium else 3
+	style.content_margin_bottom = 8 if on_podium else 3
+	panel.add_theme_stylebox_override("panel", style)
+	var name_text: String = Data.BLOCK_NAMES[int(r.character)] if racer_mode == "minecraft" else Data.NAMES[int(r.character)]
+	if human: name_text = ("You · " if players == 1 else "P%d · " % (id + 1)) + name_text
+	var finish := float(r.finish_time)
+	var time_text := "Still racing"
+	if finish >= 0: time_text = Data.time_string(finish) if place == 1 else "+%.2f s" % (finish - winner_time)
+	var portraits: Array = []
+	if hud != null: portraits = hud.block_portraits if racer_mode == "minecraft" else hud.cat_portraits
+	var face: Texture2D = portraits[int(r.character)] if portraits.size() > int(r.character) else null
+	var text_color := Color("ffe9a6") if human else Color("eee9dc")
+	if on_podium:
+		panel.custom_minimum_size = Vector2(196, 0)
+		var column := VBoxContainer.new()
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		column.add_theme_constant_override("separation", 2)
+		panel.add_child(column)
+		_add_label(column, Data.ordinal(place).to_upper(), 30 if place == 1 else 24, medal)
+		if face != null:
+			var picture := TextureRect.new()
+			picture.texture = face
+			picture.custom_minimum_size = Vector2.ONE * (92 if place == 1 else 72)
+			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			column.add_child(picture)
+		_add_label(column, name_text, 22, text_color)
+		_add_label(column, time_text, 19, medal if finish >= 0 else Color("9aa7aa"))
+	else:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		panel.add_child(row)
+		var number := _add_label(row, "%d" % place, 20, medal)
+		number.custom_minimum_size.x = 30
+		if face != null:
+			var picture := TextureRect.new()
+			picture.texture = face
+			picture.custom_minimum_size = Vector2(30, 30)
+			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			row.add_child(picture)
+		var who := _add_label(row, name_text, 20, text_color)
+		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var time := _add_label(row, time_text, 19, Color("c9d2d2") if finish >= 0 else Color("8a979a"))
+		time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	return panel
 
 func _next_cup_race() -> void:
 	cup_race += 1
@@ -931,13 +999,14 @@ func _add_button(parent: Control, text: String, action: Callable, selected: bool
 	button.add_theme_font_size_override("font_size", 25)
 	for key in ["normal", "hover", "pressed", "focus"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color("edbc55") if key != "normal" or selected else Color("554338")
+		style.bg_color = Color("edbc55") if key in ["focus", "pressed"] else Color("554338")
 		style.border_color = Color("fff0b4") if key != "normal" else Color("a37950")
 		style.set_border_width_all(2)
 		style.set_corner_radius_all(8)
 		button.add_theme_stylebox_override(key, style)
-	button.add_theme_color_override("font_color", Color("29232b") if selected else Color("fff4d8"))
-	button.add_theme_color_override("font_hover_color", Color("29232b"))
+	button.add_theme_color_override("font_color", Color("fff4d8"))
+	button.add_theme_color_override("font_hover_color", Color("fff4d8"))
+	button.mouse_entered.connect(button.grab_focus)
 	button.add_theme_color_override("font_focus_color", Color("29232b"))
 	button.pressed.connect(action)
 	parent.add_child(button)
@@ -1032,6 +1101,9 @@ func _qa_run() -> void:
 		if screen == "results":
 			sim.racers[0].finish_time = 108.42
 			sim.racers[0].distance = float(world.length) * 3
+			for i in [1, 2, 3]:  # a few rivals over the line too, so the podium shows gaps
+				sim.racers[i].finish_time = 108.42 + i * 1.73
+				sim.racers[i].distance = float(world.length) * 3 - i
 			if not _arg("--qa-cup").is_empty(): cup_race = clampi(int(_arg("--qa-cup")), 0, 2)
 			_show_results()
 		if screen == "drive":
