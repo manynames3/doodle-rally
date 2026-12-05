@@ -32,6 +32,8 @@ def run(case):
            "--resolution", args.size, "--", "--qa", "--qa-screen=" + screen, "--qa-mode=" + mode, "--qa-course=%d" % course,
            "--qa-character=%d" % character, "--qa-difficulty=%d" % difficulty, "--qa-distance=%d" % (420 if name.endswith(("esses_race", "pass_race", "switchback_race", "note_race", "sweep_race", "drift_race", "rewind_race")) else 65), "--qa-output=%s/%s.png" % (OUT, name), "--qa-quit"]
     if name.startswith("split_screen"): cmd.append("--qa-players=2")
+    if name.startswith("four_player"): cmd.append("--qa-players=4")
+    if name.startswith("three_player"): cmd.append("--qa-players=3")
     if name.startswith("time_trial"): cmd.append("--qa-trial")
     if name == "mak_doong_garage_boost": cmd.append("--qa-garage-phase=3.2")
     if name == "zizi_garage_brake": cmd.append("--qa-garage-phase=4.2")

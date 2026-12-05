@@ -167,7 +167,7 @@ func _draw() -> void:
 		draw_arc(center, 68, -PI * .8, PI * 1.20, 96, Color("60c8e8"), 3, true)
 		draw_arc(center, 64, -PI * .85, -PI * .35, 32, Color("dcfaff"), 2, true)
 		_draw_item(center, str(player.item))
-		_keycap(Vector2(168, 821), _pad(0) if using_controller else (["E", ","][player_index] if compact else _key_name("r_item")))
+		_keycap(Vector2(168, 821), _pad(0) if using_controller else ((["E", ","][player_index] if player_index < 2 else "X") if compact else _key_name("r_item")))
 		_text(Vector2(42, 873), "ITEM", 19, Color.WHITE)
 		if float(player.shield) > 0:
 			_text(Vector2(50, 674), "SHIELD %.0fs" % ceilf(float(player.shield)), 21, Color("91efff"))
@@ -198,7 +198,7 @@ func _draw() -> void:
 		var rect := Rect2(939 + segment * 31, 829, 25, 23)
 		draw_rect(rect, Color("183f59"))
 		draw_rect(Rect2(rect.position, Vector2(rect.size.x * amount, rect.size.y)), Color("5fddff"))
-	_keycap(Vector2(1149, 844), _pad(1) if using_controller else (["Q", "/"][player_index] if compact else _key_name("r_boost")), 18)
+	_keycap(Vector2(1149, 844), _pad(1) if using_controller else ((["Q", "/"][player_index] if player_index < 2 else "RB") if compact else _key_name("r_boost")), 18)
 	_text(Vector2(936, 806), "PAW POWER", 18, Color.WHITE)
 	_anchor(0.5, 1)
 	if bool(player.drifting):
@@ -220,7 +220,7 @@ func _draw() -> void:
 	_anchor(0.5, 1)
 	if compact:
 		_anchor(0, 0)
-		_race_text(Vector2(40, 175), "P%d" % (player_index + 1), 44, Color("ffdc53") if player_index == 0 else Color("6fb7ff"), 3)
+		_race_text(Vector2(40, 175), "P%d" % (player_index + 1), 44, [Color("ffdc53"), Color("6fb7ff"), Color("6fe08f"), Color("d29bff")][player_index], 3)
 		return
 	if float(sim.race_time) < 14:
 		_panel(Rect2(380, 837, 501, 41), Color(0.02, .03, .05, .62), 11)

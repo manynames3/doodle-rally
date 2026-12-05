@@ -67,6 +67,9 @@ CASES = [
     ("time_trial_race", "race", "cats", 7, 2),
     ("split_screen_results", "results", "cats", 1, 0),
     ("split_screen_characters", "characters", "cats", 1, 0),
+    ("four_player_race", "race", "cats", 2, 0),
+    ("three_player_race", "race", "cats", 8, 0),
+    ("four_player_characters", "characters", "cats", 1, 0),
     ("results_mak_doong", "results", "cats", 1, 6),
 ]
 parser = argparse.ArgumentParser()
@@ -87,6 +90,8 @@ for name, screen, mode, course, character in selected_cases:
         "--qa-distance=%d" % (420 if name.endswith(("esses_race", "pass_race", "switchback_race", "note_race", "sweep_race", "drift_race", "rewind_race")) else 65),
         "--qa-output=" + str(screenshot), "--qa-quit"]
     if name.startswith("split_screen"): command.append("--qa-players=2")
+    if name.startswith("four_player"): command.append("--qa-players=4")
+    if name.startswith("three_player"): command.append("--qa-players=3")
     if name.startswith("time_trial"): command.append("--qa-trial")
     if name == "mak_doong_garage_boost": command.append("--qa-garage-phase=3.2")
     if name == "zizi_garage_brake": command.append("--qa-garage-phase=4.2")

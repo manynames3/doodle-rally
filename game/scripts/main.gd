@@ -38,9 +38,9 @@ var cameras: Array[Camera3D] = []
 var huds: Array[Control] = []
 var _views: Array[SubViewport] = []
 var _split_layer: CanvasLayer
-var _camera_follow: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-var _camera_aim: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-var _pad_previous: Array[Dictionary] = [{}, {}]
+var _camera_follow: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+var _camera_aim: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+var _pad_previous: Array[Dictionary] = [{}, {}, {}, {}]
 const FULL_DETAIL_PIXEL_BUDGET := 2560.0 * 1440.0
 # Adaptive sharpness. Smooth motion and Balanced start at their preset 3D
 # scale. Each second the game sharpens one step if frames have stayed on
@@ -250,12 +250,12 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 	world = load("res://scripts/track_world.gd").new()
 	race_root.add_child(world)
 	world.build(course, racer_mode)
-	players = 2 if menu.players == 2 and not trial else 1
+	players = 1 if trial else clampi(menu.players, 1, 4)
 	_build_views()
 	_apply_race_graphics()
 	world.set_animations_enabled(not bool(preferences.values.reduced_motion))
 	sim = Sim.new()
-	sim.setup(world, character, int(preferences.values.difficulty), racer_mode, menu.second_character if players == 2 else -1, 0 if trial else 7)
+	sim.setup(world, character, int(preferences.values.difficulty), racer_mode, menu.other_characters().slice(0, players - 1) if players > 1 else -1, 0 if trial else 7)
 	for r in sim.racers:
 		var kart: Node3D = load("res://scripts/kart_visual.gd").new()
 		if karts.is_empty(): kart.paint_override = Data.PAINT_COLORS[preferences.active_paint()]
@@ -309,21 +309,25 @@ func _new_camera() -> Camera3D:
 	cam.fov = 64
 	return cam
 
-## Two stacked panes, each a viewport onto the shared race world with its own
-## camera and compact HUD. The main view stops drawing 3D so nothing renders twice.
+## Split-screen panes (stacked for two players, a 2x2 grid for three or four),
+## each a viewport onto the shared race world with its own camera and compact
+## HUD. The main view stops drawing 3D so nothing renders twice.
 func _build_views() -> void:
 	if players == 1: return
 	_split_layer = CanvasLayer.new()
 	_split_layer.layer = 0
 	add_child(_split_layer)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	var box := GridContainer.new()
+	box.columns = 1 if players == 2 else 2
+	box.add_theme_constant_override("v_separation", 4)
+	box.add_theme_constant_override("h_separation", 4)
 	_split_layer.add_child(box)
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for p in range(2):
+	for p in range(players):
 		var pane := TextureRect.new()
 		pane.name = "PlayerView%d" % (p + 1)
 		pane.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		pane.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pane.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pane.stretch_mode = TextureRect.STRETCH_SCALE
 		pane.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -343,6 +347,22 @@ func _build_views() -> void:
 		_views.append(view)
 		cameras.append(cam)
 		huds.append(pane_hud)
+	if players == 3:
+		# The empty fourth cell shows the logo rather than a black hole.
+		var filler := ColorRect.new()
+		filler.color = Color("161c24")
+		filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		filler.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		box.add_child(filler)
+		var logo := Label.new()
+		logo.text = "DOODLE RALLY"
+		logo.add_theme_font_override("font", FONT)
+		logo.add_theme_font_size_override("font_size", 64)
+		logo.add_theme_color_override("font_color", Color("fff6dc"))
+		logo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		logo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		filler.add_child(logo)
+		logo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	camera = cameras[0]
 	hud = huds[0]
 	get_viewport().disable_3d = true
@@ -361,7 +381,8 @@ func _apply_race_graphics() -> void:
 	_adapt = {}
 	if not _views.is_empty():
 		# Panes render at the window's real pixel size, not the 1440x900 canvas.
-		var pane_size := Vector2i(_graphics_window_size.x, maxi(1, (_graphics_window_size.y - 4) / 2))
+		var columns := 1 if players == 2 else 2
+		var pane_size := Vector2i(maxi(1, (_graphics_window_size.x - 4 * (columns - 1)) / columns), maxi(1, (_graphics_window_size.y - 4) / 2))
 		for view in _views: view.size = pane_size
 	if quality == 2:
 		# Full detail is native up to a 1440p pixel budget. Beyond that (4K and
@@ -444,7 +465,10 @@ func _physics_process(dt: float) -> void:
 	elif state == "racing":
 		countdown = maxf(-2, countdown - dt)
 		if players == 1: sim.tick(dt, _controls())
-		else: sim.tick(dt, _controls_for(0), _controls_for(1))
+		else:
+			var others: Array = []
+			for p in range(1, players): others.append(_controls_for(p))
+			sim.tick(dt, _controls_for(0), others)
 		if trial: _record_trial_tick()
 		for event in sim.drain_events():
 			var kind := str(event.kind)
@@ -509,21 +533,33 @@ func _controls() -> Dictionary:
 		return {"steer": steer, "throttle": throttle, "brake": 0.0, "drift": false, "boost": trailer_boost, "item": trailer_item, "reset": false}
 	return {"steer": steer, "throttle": throttle, "brake": brake, "drift": Input.is_action_pressed("r_drift"), "boost": Input.is_action_just_pressed("r_boost"), "item": Input.is_action_just_pressed("r_item"), "reset": Input.is_action_just_pressed("r_reset")}
 
-## Split-screen pad owner: with two pads each player has one; with one pad it
-## goes to player two, since player one has the WASD half of the keyboard.
+## Split-screen pad owner. Players one and two also have keyboard halves, so
+## pads go to the last players first: with as many pads as players each has
+## one; with fewer, players three and four (then two) get them.
 func _pad_for(player: int) -> int:
 	var pads := Input.get_connected_joypads()
-	if pads.size() >= 2: return pads[player]
-	if pads.size() == 1 and player == 1: return pads[0]
-	return -1
+	var slot := pad_slot(player, players, pads.size())
+	return pads[slot] if slot >= 0 else -1
+
+## Which connected pad (by order) a player gets, or -1 for keyboard only.
+static func pad_slot(player: int, player_count: int, pad_count: int) -> int:
+	var first := maxi(0, player_count - pad_count)
+	var slot := player - first
+	return slot if slot >= 0 and slot < pad_count else -1
 
 func _controls_for(player: int) -> Dictionary:
-	var prefix := "p%d_" % (player + 1)
-	var steer := Input.get_axis(prefix + "left", prefix + "right")
-	var throttle := Input.get_action_strength(prefix + "gas")
-	var brake := Input.get_action_strength(prefix + "brake")
-	var drift := Input.is_action_pressed(prefix + "drift")
-	var held := {"boost": Input.is_action_pressed(prefix + "boost"), "item": Input.is_action_pressed(prefix + "item"), "reset": Input.is_action_pressed(prefix + "reset")}
+	var steer := 0.0
+	var throttle := 0.0
+	var brake := 0.0
+	var drift := false
+	var held := {"boost": false, "item": false, "reset": false}
+	if player < 2:
+		var prefix := "p%d_" % (player + 1)
+		steer = Input.get_axis(prefix + "left", prefix + "right")
+		throttle = Input.get_action_strength(prefix + "gas")
+		brake = Input.get_action_strength(prefix + "brake")
+		drift = Input.is_action_pressed(prefix + "drift")
+		held = {"boost": Input.is_action_pressed(prefix + "boost"), "item": Input.is_action_pressed(prefix + "item"), "reset": Input.is_action_pressed(prefix + "reset")}
 	var pad := _pad_for(player)
 	if pad >= 0:
 		var axis := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
@@ -552,7 +588,7 @@ func _controls_for(player: int) -> Dictionary:
 func _looking_back(player: int) -> bool:
 	if players == 1: return Input.is_action_pressed("r_look")
 	var pad := _pad_for(player)
-	return Input.is_action_pressed("p%d_look" % (player + 1)) or (pad >= 0 and Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_STICK))
+	return (player < 2 and Input.is_action_pressed("p%d_look" % (player + 1))) or (pad >= 0 and Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_STICK))
 
 ## One ghost sample per physics tick: distance, lane, heading and hop height.
 func _record_trial_tick() -> void:
@@ -666,8 +702,8 @@ func _pause(reason: String = "") -> void:
 	_add_button(box, "Restart race", func(): _start_race(character, course))
 	_add_button(box, "Choose track", _back_to_tracks)
 	_add_button(box, "Intro menu", _back_to_title)
-	if players == 2:
-		_add_label(box, "P1  WASD · drive   Space · drift   Q · boost   E · item   C · look back   R · recover\nP2  arrows · drive   . · drift   / · boost   , · item   K · look back   L · recover\nControllers: one each, or player two on the only one", 17, Color("d8dac8"))
+	if players >= 2:
+		_add_label(box, "P1  WASD · drive   Space · drift   Q · boost   E · item   C · look back   R · recover\nP2  arrows · drive   . · drift   / · boost   , · item   K · look back   L · recover\nControllers go to the last players first; players 3 and 4 need one each", 17, Color("d8dac8"))
 	else:
 		_add_label(box, "WASD / arrows · drive     Space · drift     Shift · boost\nE · item     S / ↓ · brake     C · look back     R · recover", 19, Color("d8dac8"))
 
@@ -709,9 +745,11 @@ func _show_results() -> void:
 	if players == 1: preferences.record_place(course, difficulty, rank, racer_mode)
 	var title_text := "PAWS ON THE PODIUM!" if rank <= 3 else "WHAT A RIDE!"
 	if racer_mode == "minecraft": title_text = "A BLOCKBUSTER FINISH!" if rank <= 3 else "NICE RACING, BUILDER!"
-	if players == 2:
-		var second_rank: int = sim.player_place(1)
-		title_text = "PLAYER 1 TAKES IT!" if rank < second_rank else "PLAYER 2 TAKES IT!"
+	if players >= 2:
+		var winner := 0
+		for h in range(1, players):
+			if sim.player_place(h) < sim.player_place(winner): winner = h
+		title_text = "PLAYER %d TAKES IT!" % (winner + 1)
 	var subtitle := "%s  ·  %s  ·  %s" % [Data.COURSES[course], Data.ordinal(rank).to_upper(), Data.time_string(seconds)]
 	var in_cup := cup_race >= 0
 	var unlocked_text := ""
@@ -721,7 +759,7 @@ func _show_results() -> void:
 			var racer_character := int(sim.racers[sim.standings()[i]].character)
 			cup_points[racer_character] = int(cup_points.get(racer_character, 0)) + Data.CUP_POINTS[i]
 		var cup_place: int = _cup_standings().find(character) + 1
-		if players == 2: cup_place = mini(cup_place, _cup_standings().find(int(sim.racers[1].character)) + 1)
+		for h in range(1, players): cup_place = mini(cup_place, _cup_standings().find(int(sim.racers[h].character)) + 1)
 		subtitle = "%s RACE %d OF 3  ·  %s" % [str(Data.CUPS[cup]).to_upper(), cup_race + 1, subtitle]
 		if cup_done:
 			title_text = "CUP CHAMPION!" if cup_place == 1 else "CUP COMPLETE · %s PLACE" % Data.ordinal(cup_place).to_upper()
@@ -819,9 +857,9 @@ func _clear_race() -> void:
 	race_root = null
 	world = null
 	camera = null
-	_camera_follow = [Vector3.ZERO, Vector3.ZERO]
-	_camera_aim = [Vector3.ZERO, Vector3.ZERO]
-	_pad_previous = [{}, {}]
+	_camera_follow = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	_camera_aim = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	_pad_previous = [{}, {}, {}, {}]
 	karts.clear()
 	_ghost_kart = null
 	_ghost = {}
@@ -916,7 +954,7 @@ func _qa_run() -> void:
 	menu.selected_course = clampi(int(_arg("--qa-course", "1")), 0, Data.TRACK_COUNT - 1)
 	cup = menu.selected_course / 3
 	menu.selected_character = clampi(int(_arg("--qa-character", "0")), 0, 7)
-	menu.players = clampi(int(_arg("--qa-players", "1")), 1, 2)
+	menu.players = clampi(int(_arg("--qa-players", "1")), 1, 4)
 	menu.second_character = 1 if menu.selected_character != 1 else 2
 	trial = "--qa-trial" in OS.get_cmdline_user_args()
 	if screen in ["race", "drive"] and not _arg("--qa-cup").is_empty(): cup_race = clampi(int(_arg("--qa-cup")), 0, 2)

@@ -103,4 +103,21 @@ func _initialize() -> void:
 	print("TRIAL_RACE time=", snappedf(float(trial.racers[0].finish_time), 0.1))
 	root.remove_child(trial_world)
 	trial_world.free()
+	var party_world: Node3D = script.new()
+	root.add_child(party_world)
+	party_world.build(2, "cats")
+	var party = Sim.new()
+	party.setup(party_world, 0, 2, "cats", [3, 5, 6])
+	assert(party.humans == 4 and int(party.racers[3].character) == 6, "Four humans race their own cats")
+	for step in range(60 * 400):
+		var all_controls: Array = []
+		for h in range(4):
+			var r: Dictionary = party.racers[h]
+			all_controls.append({"steer": clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1), "throttle": 1.0 - h * 0.06})
+		party.tick(1.0 / 60.0, all_controls[0], all_controls.slice(1))
+		if party.finished: break
+	for h in range(4): assert(float(party.racers[h].finish_time) > 0, "Every human finishes a four-player race")
+	print("PARTY_RACE ", [party.racers[0].finish_time, party.racers[3].finish_time])
+	root.remove_child(party_world)
+	party_world.free()
 	quit()

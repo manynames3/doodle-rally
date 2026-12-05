@@ -26,7 +26,8 @@ const DIFFICULTY_NAMES := ["Easy", "Medium", "Hard"]
 var selected_mode := "cats"
 var selected_character := 0
 var selected_course := 1
-## Split-screen: 2 adds a second human racer driving `second_character`.
+## Split-screen: up to 4 humans. Player two picks `second_character`; players
+## three and four get the next free racers (see other_characters).
 var players := 1
 var second_character := 1
 var screen := ""
@@ -361,11 +362,13 @@ func show_characters() -> void:
 		_label(marker,"P1",Rect2(0,0,55,32),23,CREAM,true)
 		marker.z_index=2
 		_markers.append(marker)
-		if players == 2 and character == second_character:
-			var p2 := _panel(card,Rect2(56,-12,55,34),Color("2a63b8"),Color("8fc8ff"),2,6)
-			p2.name = "P2Marker"
-			_label(p2,"P2",Rect2(0,0,55,32),23,CREAM,true)
-			p2.z_index=2
+		var others := other_characters().slice(0, players - 1)
+		if character in others:
+			var number: int = others.find(character) + 2
+			var tag := _panel(card,Rect2(56,-12,55,34),[Color("2a63b8"), Color("2f8f4e"), Color("8a3fb5")][number - 2],Color("8fc8ff"),2,6)
+			tag.name = "P%dMarker" % number
+			_label(tag,"P%d" % number,Rect2(0,0,55,32),23,CREAM,true)
+			tag.z_index=2
 		var placard := _panel(card,Rect2(0,284,166,201),Color(.055,.038,.031,.93),Color("765643"),1,8)
 		placard.z_index=2
 		_placards.append(placard)
@@ -389,7 +392,7 @@ func show_characters() -> void:
 	players_button.focus_mode = Control.FOCUS_NONE
 	players_button.tooltip_text = "Two players race split-screen: WASD and arrows, or one controller each"
 	players_button.add_theme_font_size_override("font_size", 21)
-	if players == 2:
+	if players >= 2:
 		if second_character == selected_character: second_character = (selected_character + 1) % 8
 		var second := _button(_stage, "P2: %s  ▸" % _name_for(second_character), Rect2(816,810,256,56), _cycle_second)
 		second.name = "SecondRacer"
@@ -441,7 +444,7 @@ func _kart_preview(parent: Control, rect: Rect2, character: int) -> Control:
 
 func _choose_character(character: int) -> void:
 	selected_character=character
-	if players == 2 and second_character == character:
+	if players >= 2 and character in other_characters().slice(0, players - 1):
 		second_character = (character + 1) % 8
 		if screen == "characters":
 			show_characters()
@@ -475,8 +478,17 @@ func _choose_character(character: int) -> void:
 		_selection_label.text="P1   "+_name_for(character)+"  •  "+Data.STYLES[character]+"   /   Ready for adventure!"
 
 func _toggle_players() -> void:
-	players = 2 if players == 1 else 1
+	players = players % 4 + 1
 	show_characters()
+
+## Racers for players two to four: player two's pick, then the next free cats.
+func other_characters() -> Array:
+	var picks: Array = [second_character]
+	var candidate := selected_character
+	while picks.size() < 3:
+		candidate = (candidate + 1) % 8
+		if candidate != selected_character and candidate not in picks: picks.append(candidate)
+	return picks
 
 func _cycle_second() -> void:
 	second_character = (second_character + 1) % 8
@@ -624,7 +636,9 @@ func _choose_course(course: int) -> void:
 			style.shadow_offset = Vector2.ZERO
 		_cards[i].add_theme_stylebox_override("normal",style)
 	if is_instance_valid(_selection_label):
-		_selection_label.text = _name_for(selected_character) + (" & " + _name_for(second_character) if players == 2 else "") + "   →   " + Data.COURSES[course] + "   •   " + DIFFICULTY_NAMES[clampi(int(preferences.difficulty)-2,0,2)] + " / 3 laps"
+		var names: PackedStringArray = [_name_for(selected_character)]
+		for other in other_characters().slice(0, players - 1): names.append(_name_for(int(other)))
+		_selection_label.text = " & ".join(names) + "   →   " + Data.COURSES[course] + "   •   " + DIFFICULTY_NAMES[clampi(int(preferences.difficulty)-2,0,2)] + " / 3 laps"
 	if is_instance_valid(_lineup):
 		_lineup.selected_course = course % 3
 

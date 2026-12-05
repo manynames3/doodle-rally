@@ -222,6 +222,17 @@ func run() -> void:
 	check(gas_keys == [KEY_UP], "An extra default key is not duplicated when it becomes the main key")
 	main.menu.get_node("Stage/ResetKeys").pressed.emit() if main.menu.has_node("Stage/ResetKeys") else main.menu._preference("key_bindings", {})
 	check(main.menu._main_key("r_drift") == KEY_SPACE and main.menu._main_key("r_gas") == KEY_W, "Reset keys restores the defaults")
+	# Controllers go to the last players first; players one and two have keyboard halves.
+	var Main = main.get_script()
+	check(Main.pad_slot(0, 1, 1) == 0, "A single player gets the controller")
+	check(Main.pad_slot(0, 2, 1) == -1 and Main.pad_slot(1, 2, 1) == 0, "With one pad in two-player, player two takes it")
+	check(Main.pad_slot(0, 2, 2) == 0 and Main.pad_slot(1, 2, 2) == 1, "Two pads give each player one")
+	check(Main.pad_slot(1, 4, 2) == -1 and Main.pad_slot(2, 4, 2) == 0 and Main.pad_slot(3, 4, 2) == 1, "Players three and four get the pads first")
+	check(Main.pad_slot(3, 4, 0) == -1 and Main.pad_slot(3, 4, 4) == 3, "Four pads cover four players")
+	main.menu.players = 4
+	var picks: Array = main.menu.other_characters()
+	check(picks.size() == 3 and main.menu.selected_character not in picks and picks[0] == main.menu.second_character, "Players two to four get distinct racers")
+	main.menu.players = 1
 	main.menu.show_title()
 	main.queue_free()
 	await frame(3)

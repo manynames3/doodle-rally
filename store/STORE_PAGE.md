@@ -10,8 +10,8 @@ runs the game's own Forward+ renderer.
 
 Eight cats, twelve tracks, one very loud catnip turbo. Drift through a desk
 dojo, an alpine quarry and a neon city in a bright arcade kart racer. Race the
-cups solo, beat your own ghost in time trial, or go head to head in couch
-split-screen.
+cups solo, beat your own ghost in time trial, or go head to head in up to
+four-player split-screen.
 
 ## About this game
 
@@ -27,7 +27,8 @@ trickster and more.
   an attack back at its sender.
 - **Drift and boost.** Hold a drift for a mini-turbo, chain boost strips, and
   spend Paw Power when you need it.
-- **Couch split-screen.** Two players, one keyboard or a controller each.
+- **Couch split-screen.** Up to four players: two can share one keyboard,
+  or everyone grabs a controller.
 - **Time trial ghosts.** Your best run on every track is saved and raced as a
   ghost, with a live ahead/behind readout.
 - **Block Racers.** Swap the cats for a blocky crew on the same tracks.

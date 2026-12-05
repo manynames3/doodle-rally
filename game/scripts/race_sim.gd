@@ -21,14 +21,16 @@ var road_half := 9.0
 ## previous Fast cats pace and its saved best-lap key.
 var difficulty := 2
 var mode := "cats"
-## Human racers occupy the first slots: 1 normally, 2 in split-screen.
+## Human racers occupy the first slots: 1 normally, up to 4 in split-screen.
 var humans := 1
+var _extra_controls: Array = []
 var world: Node3D
 var _rng := RandomNumberGenerator.new()
 var _hazard_serial := 0
 
 ## rivals = 0 is a time trial: one racer, no item boxes.
-func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "cats", second_character: int = -1, rivals: int = 7) -> void:
+## `others` is the other humans' characters: one int (-1 for none) or an Array.
+func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "cats", others: Variant = -1, rivals: int = 7) -> void:
 	world = track
 	track_length = float(world.length)
 	road_half = float(world.road_width) * 0.5
@@ -44,13 +46,14 @@ func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "
 	# Keep Easy's established item sequence, and compare the higher levels on
 	# the same item layout so their extra race pressure is predictable.
 	_rng.seed = 9419 + character * 117 + 2
-	humans = 2 if second_character >= 0 and second_character != character else 1
 	var roster: Array[int] = [character]
-	if humans == 2: roster.append(second_character)
+	for other in (others if others is Array else [others]):
+		if int(other) >= 0 and int(other) <= 7 and int(other) not in roster and roster.size() < 4: roster.append(int(other))
+	humans = roster.size()
 	for id in range(8):
 		if id not in roster and roster.size() < humans + clampi(rivals, 0, 7): roster.append(id)
-	# Player two starts beside player one on the back row.
-	var grid: Array = [6, 7, 0, 1, 2, 3, 4, 5] if humans == 2 else [6, 0, 1, 2, 3, 4, 5, 7]
+	# Humans start together on the back rows; one player keeps the old grid.
+	var grid: Array = [[6, 0, 1, 2, 3, 4, 5, 7], [6, 7, 0, 1, 2, 3, 4, 5], [6, 7, 4, 0, 1, 2, 3, 5], [6, 7, 4, 5, 0, 1, 2, 3]][humans - 1]
 	for i in range(roster.size()):
 		var grid_slot: int = grid[i]
 		var d := -8.0 - float(grid_slot / 2) * 7.0
@@ -66,7 +69,10 @@ func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "
 	_update_transforms()
 	snap_interpolation()
 
-func tick(dt: float, controls: Dictionary, second_controls: Dictionary = {}) -> void:
+## `extra` is player two's controls, or an Array of controls for players 2-4.
+func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
+	_extra_controls = (extra as Array).duplicate() if extra is Array else [extra]
+	_extra_controls.push_front(controls)
 	if finished or dt <= 0: return
 	dt = minf(dt, 0.05)
 	race_time += dt
@@ -92,7 +98,7 @@ func tick(dt: float, controls: Dictionary, second_controls: Dictionary = {}) -> 
 		r.boost = minf(100, float(r.boost) + dt * 5.5)
 		r.hop_timer = maxf(0, float(r.hop_timer) - dt)
 		r.hop = sin((1.0 - float(r.hop_timer) / 0.55) * PI) * 1.3 if float(r.hop_timer) > 0 else 0.0
-		if i < humans: _player_step(r, controls if i == 0 else second_controls, dt, i)
+		if i < humans: _player_step(r, _controls_of(i), dt, i)
 		else: _ai_step(r, i, dt)
 		var safe_lane := road_half - lateral_extent(float(r.angle))
 		if absf(float(r.lane)) > safe_lane:
@@ -125,7 +131,7 @@ func tick(dt: float, controls: Dictionary, second_controls: Dictionary = {}) -> 
 			r.distance = track_length * LAPS
 	_update_transforms()
 	for i in range(humans):
-		if bool((controls if i == 0 else second_controls).get("reset", false)):
+		if bool(_controls_of(i).get("reset", false)):
 			_store_previous(racers[i])
 	var all_humans_done := true
 	for i in range(humans):
@@ -133,6 +139,9 @@ func tick(dt: float, controls: Dictionary, second_controls: Dictionary = {}) -> 
 	if all_humans_done:
 		finished = true
 		events.append({"kind": "finish", "text": "FINISH!"})
+
+func _controls_of(index: int) -> Dictionary:
+	return _extra_controls[index] if index < _extra_controls.size() and _extra_controls[index] is Dictionary else {}
 
 func _player_step(r: Dictionary, controls: Dictionary, dt: float, index: int = 0) -> void:
 	var steer := clampf(float(controls.get("steer", 0)), -1, 1)
