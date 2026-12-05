@@ -406,6 +406,11 @@ func _apply_race_graphics() -> void:
 		var light := light_node as DirectionalLight3D
 		if light.shadow_enabled:
 			light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == 2 and players == 1 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+			# Three or four views each render their own shadow maps: keep one
+			# short cascade, enough to ground the nearby karts.
+			if players >= 3:
+				light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+				light.directional_shadow_max_distance = 70.0
 
 static func adapt_start(scale: float, minimum: float) -> Dictionary:
 	return {"scale": scale, "ceiling": 1.0, "floor": minimum, "calm": 0, "dropped": false, "last_ms": 0.0}

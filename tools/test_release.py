@@ -70,6 +70,7 @@ CASES = [
     ("four_player_race", "race", "cats", 2, 0),
     ("three_player_race", "race", "cats", 8, 0),
     ("four_player_characters", "characters", "cats", 1, 0),
+    ("four_player_quarry", "race", "cats", 1, 0),
     ("results_mak_doong", "results", "cats", 1, 6),
 ]
 parser = argparse.ArgumentParser()
