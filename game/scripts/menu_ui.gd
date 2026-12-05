@@ -53,9 +53,9 @@ var _markers: Array[Control] = []
 ## tests, which treats every cup as open and shows no medals.
 var progress: RefCounted
 const TrackWorld = preload("res://scripts/track_world.gd")
-const THEME_ART := ["course_dojo.png", "course_quarry.png", "course_glitch.png"]
-const THEME_COLORS := [Color("54d5ff"), Color("ffdc5f"), Color("e476ff")]
-const THEME_LABELS := ["CREATIVE CIRCUIT", "ALPINE ADVENTURE", "NEON NIGHT RIDE"]
+const THEME_ART := ["course_dojo.png", "course_quarry.png", "course_glitch.png", "course_seaside.png"]
+const THEME_COLORS := [Color("54d5ff"), Color("ffdc5f"), Color("e476ff"), Color("5fe0c8")]
+const THEME_LABELS := ["CREATIVE CIRCUIT", "ALPINE ADVENTURE", "NEON NIGHT RIDE", "SUNNY SEASIDE"]
 const PLACE_COLORS := [Color("ffd54a"), Color("d9e2e8"), Color("e09a5a")]
 var _transition: Tween
 
@@ -501,14 +501,14 @@ func show_tracks() -> void:
 	var cup := selected_course / 3
 	for index in range(Data.CUPS.size()):
 		var open := _cup_open(index)
-		var tab := _button(_stage, str(Data.CUPS[index]), Rect2(440 + index * 188, 132, 178, 44), _choose_cup.bind(index), index == cup)
+		var tab := _button(_stage, str(Data.CUPS[index]), Rect2(440 + index * 150, 132, 142, 44), _choose_cup.bind(index), index == cup)
 		tab.name = "CupTab_" + str(index)
 		tab.focus_mode = Control.FOCUS_NONE
-		tab.add_theme_font_size_override("font_size", 20)
+		tab.add_theme_font_size_override("font_size", 17)
 		if not open: tab.modulate = Color(1, 1, 1, 0.5)
 		var trophy := _trophy_place(index)
 		if trophy >= 1 and trophy <= 3:
-			var medal := _panel(tab, Rect2(152, 13, 18, 18), PLACE_COLORS[trophy - 1], INK, 2, 9)
+			var medal := _panel(tab, Rect2(118, 13, 18, 18), PLACE_COLORS[trophy - 1], INK, 2, 9)
 			medal.name = "Trophy"
 	var trial_button := _button(_stage, "TIME TRIAL", Rect2(1196, 132, 206, 44), _launch_trial)
 	trial_button.name = "TimeTrial"
@@ -548,7 +548,7 @@ func show_tracks() -> void:
 			_panel(card,Rect2(22,62,98,32),Color(0.025,0.055,0.07,0.8),PLACE_COLORS[place - 1] if place <= 3 else Color(1,1,1,0.4),2,16)
 			_label(card, "BEST " + Data.ordinal(place).to_upper(), Rect2(22,61,98,33), 17, PLACE_COLORS[place - 1] if place <= 3 else CREAM, true)
 		if not _cup_open(cup):
-			_label(card, "LOCKED\nPodium the %s to unlock" % Data.CUPS[cup - 1], Rect2(10,110,404,90), 26, CREAM, true)
+			_label(card, "LOCKED\nPodium the %s to unlock" % Data.CUPS[Data.CUP_UNLOCKED_BY[cup]], Rect2(10,110,404,90), 26, CREAM, true)
 		_label(card,Data.COURSES[course].to_upper(),Rect2(10,304,404,44),31,CREAM,true)
 		_label(card,Data.TAGLINES[course],Rect2(10,347,404,31),22,THEME_COLORS[theme],true)
 		_label(card,THEME_LABELS[theme] + ("  ·  REVERSE" if Data.REVERSED[course] else ""),Rect2(10,384,404,22),14,Color("b7bfbe"),true)

@@ -62,16 +62,16 @@ func set_mix(master: float, soundtrack: float, effects: float = 0.8) -> void:
 	_apply_music_levels()
 	_apply_engine_level()
 
-const MENU_THEME := 3
+const MENU_THEME := 4
 const FINAL_LAP_TEMPO := 1.06
 var _rivals: Array[AudioStreamPlayer3D] = []
 
-## Theme 0-2 is a course scenery theme; MENU_THEME is the title and menus.
+## Theme 0-3 is a course scenery theme; MENU_THEME is the title and menus.
 func play_theme(course: int) -> void:
 	for player in _music_players: player.pitch_scale = 1.0
 	if course == _theme: return
 	_theme = course
-	var name_text: String = ["desk", "castle", "sky", "menu"][clampi(course, 0, MENU_THEME)]
+	var name_text: String = ["desk", "castle", "sky", "seaside", "menu"][clampi(course, 0, MENU_THEME)]
 	var stream := load("res://assets/music/%s.wav" % name_text) as AudioStreamWAV
 	if stream == null: return
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD

@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 FONT = ROOT / "game/assets/fonts/Kalam-Bold.ttf"
 # (caption, course, character, extra QA args)
 CLIPS = [
-    ("12 tracks · 4 cups", 1, 0, []),
+    ("15 tracks · 5 cups", 1, 0, []),
     ("Drift, boost, and throw yarn", 5, 6, []),
-    ("Desk-sized speedways", 3, 3, []),
+    ("Seaside speedways", 13, 3, []),
     ("Couch split-screen", 4, 0, ["--qa-players=2"]),
     ("Neon nights", 8, 4, []),
     ("Beat your own ghost", 7, 2, ["--qa-trial"]),

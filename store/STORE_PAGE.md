@@ -8,9 +8,9 @@ runs the game's own Forward+ renderer.
 
 ## Short description (Steam: 300 characters max)
 
-Eight cats, twelve tracks, one very loud catnip turbo. Drift through a desk
-dojo, an alpine quarry and a neon city in a bright arcade kart racer. Race the
-cups solo, beat your own ghost in time trial, or go head to head in up to
+Eight cats, fifteen tracks, one very loud catnip turbo. Drift through a desk
+dojo, an alpine quarry, a neon city and a sunny seaside in a bright arcade kart
+racer. Race the cups solo, beat your own ghost, or go head to head in up to
 four-player split-screen.
 
 ## About this game
@@ -19,9 +19,9 @@ four-player split-screen.
 cats with their own handling: the all-rounder, the speedster, the drifter, the
 trickster and more.
 
-- **12 tracks, 4 cups.** Desk-sized speedways, alpine quarries with waterfalls
+- **15 tracks, 5 cups.** Desk-sized speedways, a sunny seaside causeway, alpine quarries with waterfalls
   and rope bridges, and a neon city at night. Win a podium to open the next cup,
-  then take on the Zoomies Cup's reversed runs.
+  then take on the Seaside Cup and the Zoomies Cup's reversed runs.
 - **8 items with a twist.** Flying fish, yarn balls, catnip turbo, bubble
   shields, the Purrquake, Feather Fan, Treat Trail, and Pawfect Parry to bounce
   an attack back at its sender.
@@ -54,7 +54,7 @@ builds have only been run on hosted CI machines.
 
 ## Pricing
 
-$9.99 base price, with a 10–15% launch discount, fits the content (12 tracks,
+$9.99 base price, with a 10–15% launch discount, fits the content (15 tracks,
 split-screen, time trial) against similar indie kart racers. Regional pricing:
 use Steam's recommended conversions.
 

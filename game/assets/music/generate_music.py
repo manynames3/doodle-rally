@@ -43,6 +43,16 @@ PROFILES = {
         "answer": [4, 7, 9, 12, 11, 9, 7, 4],
         "style": "workshop",
     },
+    # Seaside: bright major-key island adventure, I-vi-IV-V in G. Listed last so
+    # the other tracks keep their generator seeds.
+    "seaside": {
+        "bpm": 126,
+        "roots": [67, 64, 60, 62],
+        "quality": ["major", "minor", "major", "major"],
+        "motif": [0, 4, 7, 9, 7, 4, 2, 4],
+        "answer": [7, 9, 12, 14, 12, 9, 7, 5],
+        "style": "adventure",
+    },
 }
 
 

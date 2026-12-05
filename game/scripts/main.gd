@@ -1057,6 +1057,9 @@ func _qa_run() -> void:
 			core_sprite._process(0.1)
 			print("QA_GARAGE state=", core_sprite.motion_state)
 			await get_tree().process_frame
+	if "--qa-no-hud" in OS.get_cmdline_user_args():
+		for h in huds: h.visible = false
+		await get_tree().process_frame
 	var filename := _arg("--qa-output")
 	if not filename.is_empty() and DisplayServer.get_name() != "headless":
 		# An inactive macOS test window may suspend automatic draws. Request

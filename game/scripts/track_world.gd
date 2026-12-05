@@ -7,7 +7,7 @@ var road_width: float = 18.0
 var curve: Curve3D
 var item_spots: Array[Dictionary] = []
 var boost_spots: Array[Dictionary] = []
-var _course: int = 1  # scenery theme: 0 desk, 1 quarry, 2 neon city
+var _course: int = 1  # scenery theme: 0 desk, 1 quarry, 2 neon city, 3 seaside
 var _track: int = 1
 var _layout: int = 0
 var _reverse: bool = false
@@ -71,6 +71,7 @@ func build(track: int, mode: String = "cats") -> void:
 		0: _desktop()
 		1: _quarry()
 		2: _glitch()
+		3: _seaside()
 	_start_gate()
 	for fraction in [0.125, 0.34, 0.56, 0.78, 0.93]:
 		for lane in [-5.3, 0.0, 5.3]:
@@ -124,6 +125,10 @@ func _make_curve() -> void:
 	elif _course == 2:
 		for i in range(points.size()):
 			points[i].y = 28.0 + (points[i].y - 30.0) * 0.7
+	elif _course == 3:
+		# A low causeway: gentle rises a few metres above the water.
+		for i in range(points.size()):
+			points[i].y = 3.0 + (points[i].y - 29.0) * 0.2
 	for i in range(points.size()):
 		var prev: Vector3 = points[posmod(i - 1, points.size())]
 		var following: Vector3 = points[(i + 1) % points.size()]
@@ -303,6 +308,11 @@ func _make_road() -> void:
 		dirt.roughness = 0.92
 		_add_surface_bump(dirt, 0.12, 1.1, 0.18)
 		edge = _mat("edge", Color("a9815a"))
+	elif _course == 3:
+		dirt = _noise_mat("packed_sand", Color("c7a36c"), Color("e3c896"), 0.07)
+		dirt.roughness = 0.95
+		_add_surface_bump(dirt, 0.09, 1.2, 0.2)
+		edge = _mat("edge", Color("9c7c52"))
 	else:
 		dirt = _noise_mat("road", Color("111832"), Color("27345a"), 0.045)
 		dirt.roughness = 0.38
@@ -490,6 +500,125 @@ func _quarry() -> void:
 	_balloon(Vector3(-220, 168, -250), Color("e9c469"))
 
 
+## Sunny seaside: a sand causeway through animated shallows, plank piers on the
+## bridge sections, palms, umbrellas, sandcastles, a lighthouse and sailboats.
+func _seaside() -> void:
+	_lake(-0.6)
+	var sand: StandardMaterial3D = _noise_mat("beach_sand", Color("d8bd86"), Color("f2dfb1"), 0.06)
+	var damp: StandardMaterial3D = _noise_mat("damp_sand", Color("b3976a"), Color("cdb183"), 0.05)
+	var wood: StandardMaterial3D = _noise_mat("pier_wood", Color("8d6844"), Color("b89068"), 0.08)
+	if _mode != "minecraft":
+		wood = _texture_mat("pier_wood_physical", "res://assets/world/wood.png", Color("e2cfb0"))
+	var post := _mat("rope_post", Color("f6efe0"))
+	var rope := _mat("beach_rope", Color("d9b77a"))
+	for i in range(int(length / 12.0)):
+		var d: float = i * 12.0
+		var p: Vector3 = sample(d)
+		var bridge: bool = _is_bridge(d)
+		if not bridge:
+			_stamp("box", p - Vector3(0, (p.y + 1.0) * 0.5 + 0.35, 0), Vector3(34, p.y + 1.0, 13.5), sand, frame(d))
+			for side in [-1.0, 1.0]:
+				var shore: Vector3 = sample(d, float(side) * 21.0)
+				_stamp("box", Vector3(shore.x, (p.y - 1.4) * 0.5 - 0.7, shore.z), Vector3(10, maxf(0.4, p.y - 1.4), 13.5), damp, frame(d))
+		else:
+			for side in [-1.0, 1.0]:
+				var foot: Vector3 = sample(d, float(side) * 9.8)
+				_beam(foot - Vector3.UP * 0.6, Vector3(foot.x, -1.5, foot.z), 0.9, wood)
+		for side in [-1.0, 1.0]:
+			var a: Vector3 = sample(d, float(side) * 10.5)
+			var b: Vector3 = sample(d + 12, float(side) * 10.5)
+			_stamp("cylinder", a + Vector3.UP * 0.8, Vector3(0.42, 1.7, 0.42), post)
+			_beam(a + Vector3.UP * 1.35, b + Vector3.UP * 1.35, 0.16, rope)
+		if bridge or i % 2 == 1: continue
+		var side_pick: float = -1.0 if (i / 2) % 2 == 0 else 1.0
+		var spot: Vector3 = sample(d + 5, side_pick * _rng.randf_range(13.5, 15.5))
+		match i % 8:
+			0: _palm(spot, _rng.randf_range(0.85, 1.15))
+			2: _umbrella(spot, [Color("ef5b57"), Color("3fb6d9"), Color("f4c542"), Color("7fd17a")][(i / 8) % 4])
+			4: _sandcastle(spot, sand, frame(d))
+			6:
+				_palm(spot, _rng.randf_range(0.8, 1.05))
+				_stamp("sphere", sample(d + 8, -side_pick * 13.0) + Vector3.UP * 0.55, Vector3.ONE * 1.1, _mat("beach_ball_%d" % ((i / 8) % 3), [Color("f05a7e"), Color("39b5e8"), Color("ffd23f")][(i / 8) % 3]))
+	for i in range(int(length / 1.8)):
+		var d: float = i * 1.8
+		if _is_bridge(d):
+			_stamp("plank", sample(d) + Vector3(0, 0.03, 0), Vector3(20.3, 0.33, 1.65), wood, frame(d))
+	# Little sand islands with palms dot the bay, kept clear of the road.
+	for i in range(26):
+		var angle: float = _rng.randf() * TAU
+		var radius: float = _rng.randf_range(60, 420)
+		var p := Vector3(cos(angle) * radius, 0, sin(angle) * radius - 20)
+		if not _clear_of_road(p, 32): continue
+		var size: float = _rng.randf_range(10, 24)
+		_stamp("sphere", p + Vector3.DOWN * size * 0.18, Vector3(size, size * 0.32, size * 0.9), sand)
+		for j in range(1 + int(size / 9.0)):
+			_palm(p + Vector3(_rng.randf_range(-size, size) * 0.25, size * 0.1, _rng.randf_range(-size, size) * 0.25), _rng.randf_range(0.7, 1.1))
+	for i in range(12):
+		var angle: float = i / 12.0 * TAU + 0.2
+		_sailboat(Vector3(cos(angle) * _rng.randf_range(330, 560), -0.4, sin(angle) * _rng.randf_range(330, 560)), angle)
+	for lighthouse in [Vector3(-230, 0, 120), Vector3(250, 0, -40), Vector3(-40, 0, -330)]:
+		if _clear_of_road(lighthouse, 45):
+			_lighthouse(lighthouse)
+			break
+	_sign(84, -18, "SAND IN\nYOUR PAWS", Color("f3d59a"), 10, 7.5)
+	_sign(length * 0.36, 17, "SEASIDE\nSPEEDWAY →", Color("9fe0e8"), 12, 7.5)
+	_sign(length * 0.72, -18, "NO NAPPING\nON THE PIER", Color("f6b9a8"), 13, 7.5)
+	_bunting(110, 9, 9)
+	_bunting(length * 0.5, 9, 9)
+	_watchtower(length * 0.22, 26, wood, _mat("lifeguard_red", Color("e2574c")))
+	_watchtower(length * 0.66, -27, wood, _mat("lifeguard_red", Color("e2574c")))
+	_balloon(Vector3(80, 120, -60), Color("f4a259"))
+
+
+func _palm(base: Vector3, s: float) -> void:
+	var trunk := _mat("palm_trunk", Color("8a6846"))
+	var leaf := _mat("palm_leaf", Color("3d8a3f"))
+	var lean := Vector3(_rng.randf_range(-0.7, 0.7), 0, _rng.randf_range(-0.7, 0.7))
+	var top := base
+	for segment in range(5):
+		var a: Vector3 = base + lean * segment * s * 0.55 + Vector3.UP * segment * 1.8 * s
+		var b: Vector3 = base + lean * (segment + 1) * s * 0.55 + Vector3.UP * (segment + 1) * 1.8 * s
+		_beam(a, b, (0.6 - segment * 0.06) * s, trunk)
+		top = b
+	for k in range(7):
+		var angle: float = k * TAU / 7.0 + _rng.randf() * 0.3
+		var dir := Vector3(cos(angle), 0, sin(angle))
+		# Rotate about Y to point the frond outward, then droop it.
+		_stamp("box", top + dir * 2.3 * s + Vector3.DOWN * 0.55 * s, Vector3(4.8 * s, 0.16 * s, 1.25 * s), leaf, Basis.from_euler(Vector3(0, -angle, -0.36)))
+	for k in range(3):
+		_stamp("sphere", top + Vector3(cos(k * 2.1), -0.35, sin(k * 2.1)) * 0.45 * s, Vector3.ONE * 0.5 * s, _mat("coconut", Color("6b4a2b")))
+
+
+func _umbrella(base: Vector3, color: Color) -> void:
+	_stamp("cylinder", base + Vector3.UP * 1.4, Vector3(0.14, 2.8, 0.14), _mat("umbrella_pole", Color("f3efe6")))
+	_stamp("pine", base + Vector3.UP * 3.05, Vector3(4.6, 1.1, 4.6), _mat("umbrella_%s" % color.to_html(false), color))
+	_stamp("box", base + Vector3(1.6, 0.18, 0.4), Vector3(1.4, 0.12, 2.6), _mat("towel_%s" % color.to_html(false), color.lightened(0.35)), Basis.from_euler(Vector3(0, 0.4, 0)))
+
+
+func _sandcastle(base: Vector3, sand: StandardMaterial3D, basis: Basis) -> void:
+	_stamp("box", base + Vector3.UP * 0.6, Vector3(3.2, 1.2, 3.2), sand, basis)
+	for corner in [Vector3(-1.5, 0, -1.5), Vector3(1.5, 0, -1.5), Vector3(-1.5, 0, 1.5), Vector3(1.5, 0, 1.5)]:
+		_stamp("cylinder", base + basis * corner + Vector3.UP * 1.0, Vector3(0.9, 2.0, 0.9), sand)
+		_stamp("pine", base + basis * corner + Vector3.UP * 2.3, Vector3(1.0, 0.7, 1.0), sand)
+	_stamp("box", base + Vector3.UP * 1.7, Vector3(1.4, 1.0, 1.4), sand, basis)
+
+
+func _sailboat(at: Vector3, heading: float) -> void:
+	var basis := Basis.from_euler(Vector3(0, heading, 0))
+	_stamp("box", at + Vector3.UP * 0.4, Vector3(2.6, 1.0, 7.5), _mat("hull", Color("f7f3ea")), basis)
+	_stamp("cylinder", at + Vector3.UP * 5.0, Vector3(0.25, 9.0, 0.25), _mat("mast", Color("8a6846")))
+	_stamp("pine", at + Vector3.UP * 5.2 + basis.z * 0.6, Vector3(0.15, 8.4, 4.2), _mat("sail", Color("fffaf0")), basis)
+
+
+func _lighthouse(base: Vector3) -> void:
+	var white := _mat("lighthouse_white", Color("f5f1e6"))
+	var red := _mat("lighthouse_red", Color("d9473f"))
+	_stamp("rock", base + Vector3.UP * 2.0, Vector3(26, 6, 24), _mat("lighthouse_rock", Color("8d8a80")))
+	for band in range(6):
+		_stamp("cylinder", base + Vector3.UP * (6.0 + band * 6.0), Vector3(7.4 - band * 0.45, 6.0, 7.4 - band * 0.45), red if band % 2 == 1 else white)
+	_stamp("cylinder", base + Vector3.UP * 41.5, Vector3(4.2, 3.0, 4.2), _mat("lighthouse_lamp", Color("ffe48a"), 0.4, 0.0, 2.2))
+	_stamp("pine", base + Vector3.UP * 44.2, Vector3(5.0, 2.6, 5.0), red)
+
 func _is_bridge(distance: float) -> bool:
 	var f: float = fposmod(distance, length) / length
 	return (f > 0.265 and f < 0.345) or (f > 0.575 and f < 0.645)
@@ -565,9 +694,9 @@ func _flowers(p: Vector3, count: int) -> void:
 		_stamp("sphere", at - Vector3.UP * 0.16 + Vector3.RIGHT * 0.16, Vector3(0.4, 0.07, 0.14), _mat("leaf", Color("567937")), Basis.from_euler(Vector3(0, 0, 0.4)))
 
 
-func _lake() -> void:
+func _lake(height: float = -19.0) -> void:
 	if _mode == "minecraft":
-		_stamp("box", Vector3(0, -20, 0), Vector3(1900, 2, 1900), _mat("water", Color("267ead"), 0.22, 0.15))
+		_stamp("box", Vector3(0, height - 1.0, 0), Vector3(1900, 2, 1900), _mat("water", Color("267ead"), 0.22, 0.15))
 		return
 	var shader := Shader.new()
 	shader.code = """shader_type spatial;
@@ -584,7 +713,7 @@ void fragment(){vec2 p=world_pos.xz;float a=sin(p.x*0.54+p.y*0.32+flow_time*0.9)
 	plane.size = Vector2(1900, 1900)
 	lake.mesh = plane
 	lake.material_override = mat
-	lake.position.y = -19.0
+	lake.position.y = height
 	lake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(lake)
 

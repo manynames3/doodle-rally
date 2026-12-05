@@ -14,7 +14,7 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
-	for name in ["desk", "castle", "sky", "menu"]:
+	for name in ["desk", "castle", "sky", "menu", "seaside"]:
 		var stream := load("res://assets/music/%s.wav" % name) as AudioStreamWAV
 		check(is_instance_valid(stream), "%s soundtrack loads" % name)
 		if not is_instance_valid(stream):

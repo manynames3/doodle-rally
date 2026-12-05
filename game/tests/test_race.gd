@@ -656,7 +656,7 @@ func _test_preferences() -> void:
 	_expect(prefs.best(1, 4, "cats") < 0 and prefs.best(1, 3, "minecraft") < 0, "unused difficulty and mode combinations stay empty")
 	for invalid: float in [0.0, -1.0, INF, -INF, NAN]:
 		_expect(not prefs.record(0, 2, invalid, "cats"), "reject invalid race time %s" % invalid)
-	_expect(not prefs.record(-1, 2, 50, "cats") and not prefs.record(12, 2, 50, "cats"), "reject out-of-range course records")
+	_expect(not prefs.record(-1, 2, 50, "cats") and not prefs.record(15, 2, 50, "cats"), "reject out-of-range course records")
 	_expect(not prefs.record(0, 1, 50, "cats") and not prefs.record(0, 5, 50, "cats"), "reject out-of-range difficulty records")
 	_expect(not prefs.record(0, 2, 50, "unknown"), "reject unknown game-mode records")
 	prefs.selected_character = 5
@@ -715,6 +715,7 @@ func _test_progress_and_ghosts() -> void:
 	_expect(not prefs.cup_unlocked(1), "fourth place does not open the next cup")
 	_expect(prefs.record_trophy(0, 3, 3) and prefs.cup_unlocked(1), "a podium on any level opens the next cup")
 	_expect(not prefs.cup_unlocked(2), "cups open one at a time")
+	_expect(prefs.cup_unlocked(4), "the Seaside Cup opens with a Paw Cup podium")
 	_expect(prefs.track_unlocked(4) and not prefs.track_unlocked(6), "tracks follow their cup's lock")
 	_expect(prefs.paint_unlocked(0) and not prefs.paint_unlocked(1), "gold paint waits for a cup win")
 	_expect(prefs.record_trophy(0, 2, 1) and prefs.paint_unlocked(1), "winning a cup earns gold paint")

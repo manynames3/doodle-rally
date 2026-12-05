@@ -4,8 +4,9 @@ var values: Dictionary = {"master_volume": 0.7, "music_volume": 0.55, "effects_v
 ## Actions whose main keyboard key can be changed in How to play.
 const REBINDABLE := ["r_gas", "r_brake", "r_left", "r_right", "r_drift", "r_item", "r_boost", "r_look", "r_reset"]
 var records: Dictionary = {}
-const TRACKS := 12
-const CUPS := 4
+const TRACKS := 15
+const CUPS := 5
+const Data = preload("res://scripts/rally_data.gd")
 # Best final cup place per "mode_cup_difficulty" key (1 = gold trophy).
 var trophies: Dictionary = {}
 # Best finishing place per "mode_track_difficulty" key.
@@ -119,12 +120,14 @@ func record_trophy(cup: int, difficulty: int, place: int, mode: String = "cats")
 func trophy(cup: int, difficulty: int, mode: String = "cats") -> int:
 	return int(trophies.get("%s_%d_%d" % [mode, cup, difficulty], 0))
 
-## Cup 0 is always open; each later cup opens after a podium finish (top 3)
-## in the cup before it, on any difficulty.
+## A cup opens after a podium finish (top 3), on any difficulty, in the cup
+## named by Data.CUP_UNLOCKED_BY; the first cup is always open.
 func cup_unlocked(cup: int, mode: String = "cats") -> bool:
-	if cup <= 0: return true
+	if cup <= 0 or cup >= CUPS: return cup == 0
+	var key_cup: int = Data.CUP_UNLOCKED_BY[cup]
+	if key_cup < 0: return true
 	for difficulty in range(2, 5):
-		var place := trophy(cup - 1, difficulty, mode)
+		var place := trophy(key_cup, difficulty, mode)
 		if place >= 1 and place <= 3: return true
 	return false
 
@@ -171,7 +174,7 @@ func paint_unlocked(paint: int) -> bool:
 			for place in trophies.values():
 				if int(place) == 1: return true
 			return false
-		2: return cup_unlocked(CUPS - 1, "cats") or cup_unlocked(CUPS - 1, "minecraft")
+		2: return cup_unlocked(3, "cats") or cup_unlocked(3, "minecraft")
 		3:
 			for mode in ["cats", "minecraft"]:
 				var all_set := true
