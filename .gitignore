@@ -17,3 +17,4 @@ __pycache__/
 *.key
 *.pem
 export_credentials.cfg
+store/trailer.mp4

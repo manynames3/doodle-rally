@@ -1,7 +1,8 @@
 extends Control
 ## Responsive, fully interactive clubhouse menus. Every label and button is native UI.
 signal start_race(character_index: int, course_index: int)
-signal start_cup(character_index: int)
+signal start_cup(character_index: int, cup_index: int)
+signal start_trial(character_index: int, course_index: int)
 signal quit_requested
 signal settings_changed(values: Dictionary)
 
@@ -25,8 +26,15 @@ const DIFFICULTY_NAMES := ["Easy", "Medium", "Hard"]
 var selected_mode := "cats"
 var selected_character := 0
 var selected_course := 1
+## Split-screen: up to 4 humans. Player two picks `second_character`; players
+## three and four get the next free racers (see other_characters).
+var players := 1
+var second_character := 1
 var screen := ""
-var preferences := {"master_volume": 0.8, "music_volume": 0.65, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0}
+var preferences := {"master_volume": 0.8, "music_volume": 0.65, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0, "key_bindings": {}, "paint": 0}
+var _rebinding := ""
+const KEY_ROWS := [["Accelerate", "r_gas", "Right trigger"], ["Brake", "r_brake", "Left trigger"], ["Steer left", "r_left", "Left stick"], ["Steer right", "r_right", "Left stick"],
+	["Drift / hop", "r_drift", "Left bumper / L1"], ["Use item", "r_item", "X / Square"], ["Boost", "r_boost", "Right bumper / R1"], ["Look back", "r_look", "Right stick click"], ["Recover", "r_reset", "Y / Triangle"]]
 var _background: TextureRect
 var _wash: TextureRect
 var _stage: Control
@@ -41,6 +49,14 @@ var _selection_detail: Label
 var _elapsed := 0.0
 var _navigation_axis := 0
 var _markers: Array[Control] = []
+## The saved preferences object (records, places, trophies). Null in menu-only
+## tests, which treats every cup as open and shows no medals.
+var progress: RefCounted
+const TrackWorld = preload("res://scripts/track_world.gd")
+const THEME_ART := ["course_dojo.png", "course_quarry.png", "course_glitch.png", "course_seaside.png"]
+const THEME_COLORS := [Color("54d5ff"), Color("ffdc5f"), Color("e476ff"), Color("5fe0c8")]
+const THEME_LABELS := ["CREATIVE CIRCUIT", "ALPINE ADVENTURE", "NEON NIGHT RIDE", "SUNNY SEASIDE"]
+const PLACE_COLORS := [Color("ffd54a"), Color("d9e2e8"), Color("e09a5a")]
 var _transition: Tween
 
 func _ready() -> void:
@@ -223,11 +239,12 @@ func _header(title: String, subtitle: String) -> void:
 	_label(_stage, subtitle, Rect2(440,130,744,45), 24, Color("f2dfbb"), true)
 	_paw(_stage, Rect2(1192,81,58,58), Color(1,0.98,0.91,0.6))
 
-func _footer(back_callback: Callable, continue_callback: Callable = Callable(), continue_text: String = "LET'S RACE!") -> void:
+func _footer(back_callback: Callable, continue_callback: Callable = Callable(), continue_text: String = "LET'S RACE!") -> Label:
 	_button(_stage, "B / Esc   Back", Rect2(37,810,218,56), back_callback)
-	_label(_stage, "←  →  Choose     •     A / Enter  Select", Rect2(280,816,720,47), 22, CREAM, true)
+	var hint := _label(_stage, "←  →  Choose     •     A / Enter  Select", Rect2(280,816,720,47), 22, CREAM, true)
 	if continue_callback.is_valid():
 		_button(_stage, continue_text + "   →", Rect2(1085,797,317,73), continue_callback, true)
+	return hint
 
 func _name_for(character: int) -> String:
 	return Data.BLOCK_NAMES[character] if selected_mode == "minecraft" else Data.NAMES[character]
@@ -319,6 +336,7 @@ func show_title() -> void:
 	_focus_when_ready.call_deferred(start)
 
 func show_characters() -> void:
+	if second_character == selected_character: second_character = (selected_character + 1) % 8
 	_reset("characters")
 	_header("Character Select", "Block Racers • Blocky friends. Big adventures." if selected_mode == "minecraft" else "Different cats. Different styles. Same fun!")
 	_character_workbench()
@@ -344,6 +362,13 @@ func show_characters() -> void:
 		_label(marker,"P1",Rect2(0,0,55,32),23,CREAM,true)
 		marker.z_index=2
 		_markers.append(marker)
+		var others := other_characters().slice(0, players - 1)
+		if character in others:
+			var number: int = others.find(character) + 2
+			var tag := _panel(card,Rect2(56,-12,55,34),[Color("2a63b8"), Color("2f8f4e"), Color("8a3fb5")][number - 2],Color("8fc8ff"),2,6)
+			tag.name = "P%dMarker" % number
+			_label(tag,"P%d" % number,Rect2(0,0,55,32),23,CREAM,true)
+			tag.z_index=2
 		var placard := _panel(card,Rect2(0,284,166,201),Color(.055,.038,.031,.93),Color("765643"),1,8)
 		placard.z_index=2
 		_placards.append(placard)
@@ -357,7 +382,24 @@ func show_characters() -> void:
 	_lineup=_racer_stage(Rect2(22,224,1396,314),DISPLAY_ORDER,false)
 	_selection_label = _label(_stage,"",Rect2(294,739,854,39),24,GOLD,true)
 	_choose_character(selected_character)
-	_footer(show_title,show_tracks,"CHOOSE TRACK")
+	var hint := _footer(show_title,show_tracks,"CHOOSE TRACK")
+	hint.position = Vector2(262, 816)
+	hint.size = Vector2(330, 47)
+	hint.text = "←  →  Choose  •  A  Select"
+	hint.add_theme_font_size_override("font_size", 19)
+	var players_button := _button(_stage, "PLAYERS: %d" % players, Rect2(606,810,200,56), _toggle_players)
+	players_button.name = "Players"
+	players_button.focus_mode = Control.FOCUS_NONE
+	players_button.tooltip_text = "Two players race split-screen: WASD and arrows, or one controller each"
+	players_button.add_theme_font_size_override("font_size", 21)
+	if players >= 2:
+		if second_character == selected_character: second_character = (selected_character + 1) % 8
+		var second := _button(_stage, "P2: %s  ▸" % _name_for(second_character), Rect2(816,810,256,56), _cycle_second)
+		second.name = "SecondRacer"
+		second.focus_mode = Control.FOCUS_NONE
+		second.add_theme_font_size_override("font_size", 21)
+		second.add_theme_color_override("font_color", Color("8fc8ff"))
+
 
 func _character_workbench() -> void:
 	# Bring the existing photographed worktop forward to meet the tire line.
@@ -402,6 +444,11 @@ func _kart_preview(parent: Control, rect: Rect2, character: int) -> Control:
 
 func _choose_character(character: int) -> void:
 	selected_character=character
+	if players >= 2 and character in other_characters().slice(0, players - 1):
+		second_character = (character + 1) % 8
+		if screen == "characters":
+			show_characters()
+			return
 	for slot in range(_cards.size()):
 		var selected: bool=DISPLAY_ORDER[slot]==character
 		if slot<_placards.size():
@@ -430,37 +477,81 @@ func _choose_character(character: int) -> void:
 	if is_instance_valid(_selection_label):
 		_selection_label.text="P1   "+_name_for(character)+"  •  "+Data.STYLES[character]+"   /   Ready for adventure!"
 
+func _toggle_players() -> void:
+	players = players % 4 + 1
+	show_characters()
+
+## Racers for players two to four: player two's pick, then the next free cats.
+func other_characters() -> Array:
+	var picks: Array = [second_character]
+	var candidate := selected_character
+	while picks.size() < 3:
+		candidate = (candidate + 1) % 8
+		if candidate != selected_character and candidate not in picks: picks.append(candidate)
+	return picks
+
+func _cycle_second() -> void:
+	second_character = (second_character + 1) % 8
+	if second_character == selected_character: second_character = (second_character + 1) % 8
+	show_characters()
+
 func show_tracks() -> void:
 	_reset("tracks")
-	_header("Choose your track", "Block Racers • Same tracks. Blocky racers." if selected_mode == "minecraft" else "Same cats. New adventures.")
-	var filenames := ["course_dojo.png", "course_quarry.png", "course_glitch.png"]
-	var colors := [Color("54d5ff"), Color("ffdc5f"), Color("e476ff")]
-	for course in range(3):
+	_header("Choose your track", "")
+	var cup := selected_course / 3
+	for index in range(Data.CUPS.size()):
+		var open := _cup_open(index)
+		var tab := _button(_stage, str(Data.CUPS[index]), Rect2(440 + index * 150, 132, 142, 44), _choose_cup.bind(index), index == cup)
+		tab.name = "CupTab_" + str(index)
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.add_theme_font_size_override("font_size", 17)
+		if not open: tab.modulate = Color(1, 1, 1, 0.5)
+		var trophy := _trophy_place(index)
+		if trophy >= 1 and trophy <= 3:
+			var medal := _panel(tab, Rect2(118, 13, 18, 18), PLACE_COLORS[trophy - 1], INK, 2, 9)
+			medal.name = "Trophy"
+	var trial_button := _button(_stage, "TIME TRIAL", Rect2(1196, 132, 206, 44), _launch_trial)
+	trial_button.name = "TimeTrial"
+	trial_button.focus_mode = Control.FOCUS_NONE
+	trial_button.tooltip_text = "Solo run against the ghost of your best lap time"
+	trial_button.add_theme_font_size_override("font_size", 20)
+	var tracks := Data.cup_tracks(cup)
+	for slot in range(3):
+		var course: int = tracks[slot]
+		var theme: int = Data.THEME[course]
 		var card := Button.new()
 		card.name = "Track_" + str(course)
-		card.position = Vector2(65 + course*443,198)
+		card.position = Vector2(65 + slot*443,198)
 		card.size = Vector2(424, 414)
 		card.focus_mode = Control.FOCUS_NONE
 		card.clip_contents = false
 		card.add_theme_stylebox_override("normal", _style(Color("161e29"), Color("718080"), 3, 13))
-		card.add_theme_stylebox_override("hover", _style(Color("263242"), colors[course], 4, 13))
-		card.add_theme_stylebox_override("pressed", _style(Color("263242"), colors[course], 5, 13))
+		card.add_theme_stylebox_override("hover", _style(Color("263242"), THEME_COLORS[theme], 4, 13))
+		card.add_theme_stylebox_override("pressed", _style(Color("263242"), THEME_COLORS[theme], 5, 13))
 		card.pressed.connect(_choose_course.bind(course))
 		_stage.add_child(card)
 		_cards.append(card)
 		var art := TextureRect.new()
 		art.position = Vector2(8,8)
 		art.size = Vector2(408,295)
-		art.texture = load(ART + filenames[course])
+		art.texture = load(ART + THEME_ART[theme])
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not _cup_open(cup): art.modulate = Color(0.42, 0.42, 0.46)
 		card.add_child(art)
 		_panel(card,Rect2(22,22,98,32),Color(0.025,0.055,0.07,0.8),Color(1,1,1,0.4),1,16)
 		_label(card, "3 LAPS", Rect2(25,21,91,33), 19, CREAM, true)
+		_track_map(card, course, Rect2(284, 18, 118, 96), THEME_COLORS[theme])
+		var place := _best_place(course)
+		if place > 0:
+			_panel(card,Rect2(22,62,98,32),Color(0.025,0.055,0.07,0.8),PLACE_COLORS[place - 1] if place <= 3 else Color(1,1,1,0.4),2,16)
+			_label(card, "BEST " + Data.ordinal(place).to_upper(), Rect2(22,61,98,33), 17, PLACE_COLORS[place - 1] if place <= 3 else CREAM, true)
+		if not _cup_open(cup):
+			_label(card, "LOCKED\nPodium the %s to unlock" % Data.CUPS[Data.CUP_UNLOCKED_BY[cup]], Rect2(10,110,404,90), 26, CREAM, true)
 		_label(card,Data.COURSES[course].to_upper(),Rect2(10,304,404,44),31,CREAM,true)
-		_label(card,Data.TAGLINES[course],Rect2(10,347,404,31),22,colors[course],true)
-		_label(card,["CREATIVE CIRCUIT", "ALPINE ADVENTURE", "NEON NIGHT RIDE"][course],Rect2(10,384,404,22),14,Color("b7bfbe"),true)
+		_label(card,Data.TAGLINES[course],Rect2(10,347,404,31),22,THEME_COLORS[theme],true)
+		_label(card,THEME_LABELS[theme] + ("  ·  REVERSE" if Data.REVERSED[course] else ""),Rect2(10,384,404,22),14,Color("b7bfbe"),true)
 	var display_roster: Array[int]=[3,1,0,4,2,5]
 	var previous_slot:=display_roster.find(selected_character)
 	if previous_slot>=0: display_roster[previous_slot]=display_roster[2]
@@ -478,28 +569,78 @@ func show_tracks() -> void:
 		button.add_theme_font_size_override("font_size",22)
 		_difficulty_buttons.append(button)
 	_choose_difficulty(int(preferences.difficulty),false)
-	var cup := _button(_stage,"CUP ×3",Rect2(962,810,113,56),_launch_cup)
-	cup.name = "Cup"
-	cup.focus_mode = Control.FOCUS_NONE
-	cup.tooltip_text = "Race all three tracks for points"
-	cup.add_theme_font_size_override("font_size",22)
+	var cup_button := _button(_stage,"CUP ×3",Rect2(962,810,113,56),_launch_cup)
+	cup_button.name = "Cup"
+	cup_button.focus_mode = Control.FOCUS_NONE
+	cup_button.tooltip_text = "Race this cup's three tracks for points"
+	cup_button.add_theme_font_size_override("font_size",22)
 	_button(_stage,"LET'S RACE!   →",Rect2(1085,797,317,73),_launch,true)
 
+func _choose_cup(cup: int) -> void:
+	if cup == selected_course / 3: return
+	selected_course = cup * 3
+	show_tracks()
+
+func _cup_open(cup: int) -> bool:
+	return progress == null or progress.cup_unlocked(cup, selected_mode)
+
+func _best_place(course: int) -> int:
+	return 0 if progress == null else progress.best_place(course, int(preferences.difficulty), selected_mode)
+
+func _trophy_place(cup: int) -> int:
+	return 0 if progress == null else progress.trophy(cup, int(preferences.difficulty), selected_mode)
+
+## Draws the road's shape as a small map, with a dot at the start line.
+func _track_map(parent: Control, course: int, rect: Rect2, color: Color) -> void:
+	_panel(parent, rect, Color(0.02, 0.04, 0.06, 0.78), Color(1, 1, 1, 0.35), 1, 10)
+	var points := TrackWorld.outline(course)
+	var curve := Curve2D.new()
+	for i in range(points.size()):
+		var direction := (points[(i + 1) % points.size()] - points[i - 1]).normalized()
+		var handle := minf(points[i].distance_to(points[i - 1]), points[i].distance_to(points[(i + 1) % points.size()])) * 0.29
+		curve.add_point(points[i], -direction * handle, direction * handle)
+	curve.add_point(points[0], curve.get_point_in(0), curve.get_point_out(0))
+	var path := curve.tessellate(4, 3)
+	var bounds := Rect2(path[0], Vector2.ZERO)
+	for p in path: bounds = bounds.expand(p)
+	var inner := rect.grow(-12)
+	var fit := minf(inner.size.x / bounds.size.x, inner.size.y / bounds.size.y)
+	var offset := inner.position + (inner.size - bounds.size * fit) * 0.5
+	var line := Line2D.new()
+	line.name = "TrackMap"
+	line.width = 3.5
+	line.default_color = color
+	line.joint_mode = Line2D.LINE_JOINT_ROUND
+	for p in path: line.add_point(offset + (p - bounds.position) * fit)
+	parent.add_child(line)
+	var start := ColorRect.new()
+	start.color = Color.WHITE
+	start.size = Vector2(8, 8)
+	start.position = line.points[0] - Vector2(4, 4)
+	start.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(start)
+
 func _choose_course(course: int) -> void:
+	if course / 3 != selected_course / 3:
+		selected_course = course
+		show_tracks()
+		return
 	selected_course = course
-	var colors := [Color("54d5ff"), Color("ffdc5f"), Color("e476ff")]
 	for i in range(_cards.size()):
-		var selected: bool = i == course
-		var style := _style(Color("161e29"), colors[i] if selected else Color("6b7476"), 5 if selected else 2, 13)
+		var selected: bool = i == course % 3
+		var color: Color = THEME_COLORS[Data.THEME[(course / 3) * 3 + i]]
+		var style := _style(Color("161e29"), color if selected else Color("6b7476"), 5 if selected else 2, 13)
 		if selected:
-			style.shadow_color = Color(colors[i],0.75)
+			style.shadow_color = Color(color,0.75)
 			style.shadow_size = 15
 			style.shadow_offset = Vector2.ZERO
 		_cards[i].add_theme_stylebox_override("normal",style)
 	if is_instance_valid(_selection_label):
-		_selection_label.text = _name_for(selected_character) + "   →   " + Data.COURSES[course] + "   •   " + DIFFICULTY_NAMES[clampi(int(preferences.difficulty)-2,0,2)] + " / 3 laps"
+		var names: PackedStringArray = [_name_for(selected_character)]
+		for other in other_characters().slice(0, players - 1): names.append(_name_for(int(other)))
+		_selection_label.text = " & ".join(names) + "   →   " + Data.COURSES[course] + "   •   " + DIFFICULTY_NAMES[clampi(int(preferences.difficulty)-2,0,2)] + " / 3 laps"
 	if is_instance_valid(_lineup):
-		_lineup.selected_course = course
+		_lineup.selected_course = course % 3
 
 func _choose_difficulty(level: int, save: bool = true) -> void:
 	level = clampi(level,2,4)
@@ -514,14 +655,22 @@ func _choose_difficulty(level: int, save: bool = true) -> void:
 func _launch() -> void:
 	if screen != "tracks":
 		return
+	if not _cup_open(selected_course / 3): return
 	screen = "loading"
 	start_race.emit(selected_character, selected_course)
+
+func _launch_trial() -> void:
+	if screen != "tracks" or not _cup_open(selected_course / 3):
+		return
+	screen = "loading"
+	start_trial.emit(selected_character, selected_course)
 
 func _launch_cup() -> void:
 	if screen != "tracks":
 		return
+	if not _cup_open(selected_course / 3): return
 	screen = "loading"
-	start_cup.emit(selected_character)
+	start_cup.emit(selected_character, selected_course / 3)
 
 func _show_garage() -> void:
 	_reset("garage")
@@ -541,7 +690,22 @@ func _show_garage() -> void:
 		_label(_stage,["Speed", "Acceleration", "Handling"][stat],Rect2(815,455+stat*62,190,34),23)
 		_panel(_stage,Rect2(1015,467+stat*62,234,12),Color("444b48"),Color.TRANSPARENT,0,6)
 		_panel(_stage,Rect2(1015,467+stat*62,234*STATS[selected_character][stat],12),Data.COLORS[selected_character],Color.TRANSPARENT,0,6)
-	_label(_stage,"Choose your racer to change your kart.",Rect2(800,663,480,35),19,Color("b8c8bd"))
+	_label(_stage,"PAINT",Rect2(815,640,100,34),21,Color("a4dcef"))
+	var chosen_paint := int(preferences.get("paint", 0))
+	for paint in range(Data.PAINTS.size()):
+		var open: bool = progress == null or progress.paint_unlocked(paint)
+		var swatch_color: Color = Data.COLORS[selected_character] if paint == 0 else Data.PAINT_COLORS[paint]
+		var swatch := _panel(_stage, Rect2(920 + paint * 82, 632, 70, 48), swatch_color if open else Color("3a4040"), GOLD if paint == chosen_paint else Color(1, 1, 1, 0.3), 4 if paint == chosen_paint else 2, 10)
+		swatch.name = "Paint_%d" % paint
+		swatch.tooltip_text = "%s · %s" % [Data.PAINTS[paint], "unlocked" if open else Data.PAINT_HINTS[paint]]
+		swatch.mouse_filter = Control.MOUSE_FILTER_STOP
+		if not open: _label(swatch, "?", Rect2(0, 2, 70, 44), 26, CREAM, true)
+		swatch.gui_input.connect(func(event: InputEvent):
+			if open and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_preference("paint", paint)
+				_show_garage())
+	var paint_name := int(preferences.get("paint", 0))
+	_label(_stage, "%s — %s" % [Data.PAINTS[paint_name], Data.PAINT_HINTS[paint_name]] if paint_name > 0 else "Earn paints: win a cup, open every cup, master time trial.", Rect2(800,688,560,32),18,Color("b8c8bd"))
 	_button(_stage,"←",Rect2(116,461,58,67),func():
 		selected_character=posmod(selected_character-1,8)
 		_show_garage())
@@ -644,27 +808,74 @@ func _preference(key: String, value: Variant) -> void:
 	settings_changed.emit(preferences.duplicate())
 
 func _show_controls() -> void:
+	_rebinding = ""
 	_reset("controls")
 	_header("Let's go racing", "A few tricks. A whole lot of fun.")
-	_panel(_stage,Rect2(150,227,1140,520),Color(0.055,0.07,0.075,0.96),Color("bd9557"),3,18)
-	_label(_stage,"THE BASICS",Rect2(194,253,400,45),30,GOLD)
-	var actions := ["Accelerate", "Brake", "Steer", "Drift / hop", "Use item", "Boost", "Recover", "Pause"]
-	var keyboard := ["W / ↑", "S / ↓", "A D / ← →", "Space", "E", "Shift", "R", "Esc"]
-	var controller := ["Right trigger", "Left trigger", "Left stick", "Left bumper / L1", "X / Square", "Right bumper / R1", "Y / Triangle", "Start / Options"]
-	_label(_stage,"KEYBOARD",Rect2(622,259,249,32),21,Color("a4dcef"))
-	_label(_stage,"CONTROLLER",Rect2(936,259,278,32),21,Color("a4dcef"))
-	for i in range(actions.size()):
-		var y := 308+i*42
-		_label(_stage,actions[i],Rect2(199,y,368,39),24)
-		_label(_stage,keyboard[i],Rect2(626,y,277,39),23,GOLD)
-		_label(_stage,controller[i],Rect2(938,y,296,39),22)
-	_label(_stage,"Release a charged drift for mini-turbo. Purrquake pulses nearby rivals.\nHop Feather Fan, bait with Treat Trail, or time Pawfect Parry to reflect a thrown attack.",Rect2(179,649,1080,78),19,Color("cadbcf"),true)
+	_panel(_stage,Rect2(150,222,1140,546),Color(0.055,0.07,0.075,0.96),Color("bd9557"),3,18)
+	_label(_stage,"THE BASICS",Rect2(194,240,400,45),30,GOLD)
+	_label(_stage,"KEYBOARD · CLICK TO CHANGE",Rect2(600,246,320,32),19,Color("a4dcef"))
+	_label(_stage,"CONTROLLER",Rect2(936,246,278,32),21,Color("a4dcef"))
+	for i in range(KEY_ROWS.size()):
+		var y := 286 + i * 39
+		_label(_stage,KEY_ROWS[i][0],Rect2(199,y,368,37),23)
+		var key_button := _button(_stage,_key_text(KEY_ROWS[i][1]),Rect2(600,y,300,35),_start_rebind.bind(KEY_ROWS[i][1]))
+		key_button.name = "Key_" + str(KEY_ROWS[i][1])
+		key_button.add_theme_font_size_override("font_size",20)
+		_label(_stage,KEY_ROWS[i][2],Rect2(938,y,296,37),21)
+	_label(_stage,"Pause",Rect2(199,637,368,37),23)
+	_label(_stage,"Esc",Rect2(604,637,292,37),21,GOLD,true)
+	_label(_stage,"Start / Options",Rect2(938,637,296,37),21)
+	_label(_stage,"Release a charged drift for mini-turbo. Purrquake pulses nearby rivals. Hop Feather Fan,\nbait with Treat Trail, or time Pawfect Parry to reflect a thrown attack. Two players: see Pause.",Rect2(170,682,1100,70),18,Color("cadbcf"),true)
 	_button(_stage,"LET'S RACE!   →",Rect2(1085,797,317,73),show_characters,true)
 	_button(_stage,"B / Esc   Back",Rect2(37,810,218,56),show_title)
-	_label(_stage,"Need a gentler start? Try auto-accelerate in Settings.",Rect2(273,817,769,42),21,CREAM,true)
+	var reset_keys := _button(_stage,"Reset keys",Rect2(276,810,200,56),func(): _preference("key_bindings", {}); _show_controls())
+	reset_keys.name = "ResetKeys"
+	_label(_stage,"Need a gentler start? Try auto-accelerate in Settings.",Rect2(488,817,580,42),19,CREAM,true)
+
+## The action's keys as shown to the player, main key first.
+func _key_text(action: String) -> String:
+	var names: PackedStringArray = []
+	for event in InputMap.action_get_events(action) if InputMap.has_action(action) else []:
+		if event is InputEventKey:
+			var code: int = event.physical_keycode
+			names.append({KEY_UP: "↑", KEY_DOWN: "↓", KEY_LEFT: "←", KEY_RIGHT: "→"}.get(code, OS.get_keycode_string(code)))
+	return "  /  ".join(names) if not names.is_empty() else "—"
+
+func _start_rebind(action: String) -> void:
+	_rebinding = action
+	var key_button := _stage.get_node_or_null("Key_" + action) as Button
+	if key_button: key_button.text = "Press a key…  (Esc cancels)"
+
+## Gives `action` the pressed key. An action that already had that key as its
+## main key takes this action's old one, so no key is ever left doing two jobs.
+func _assign_key(action: String, code: int) -> void:
+	var bindings: Dictionary = preferences.key_bindings.duplicate()
+	var old_main := _main_key(action)
+	for row in KEY_ROWS:
+		var other: String = row[1]
+		if other != action and _main_key(other) == code: bindings[other] = old_main
+	bindings[action] = code
+	_rebinding = ""
+	_preference("key_bindings", bindings)
+	_show_controls()
+
+func _main_key(action: String) -> int:
+	if not InputMap.has_action(action): return 0
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey: return event.physical_keycode
+	return 0
 
 func _input(event: InputEvent) -> void:
 	if not visible or screen == "loading":
+		return
+	if not _rebinding.is_empty():
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.physical_keycode == KEY_ESCAPE:
+				_rebinding = ""
+				_show_controls()
+			else:
+				_assign_key(_rebinding, event.physical_keycode)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if screen == "tracks":
@@ -700,7 +911,7 @@ func _input(event: InputEvent) -> void:
 			var slot := DISPLAY_ORDER.find(selected_character)
 			_choose_character(DISPLAY_ORDER[posmod(slot + direction, 8)])
 		else:
-			_choose_course(posmod(selected_course + direction, 3))
+			_choose_course(posmod(selected_course + direction, Data.TRACK_COUNT))
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept"):
 		if screen == "characters" or screen == "garage":

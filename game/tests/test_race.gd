@@ -51,6 +51,7 @@ func _run() -> void:
 	_test_real_courses()
 	await _test_pause_and_timestep()
 	_test_preferences()
+	_test_progress_and_ghosts()
 	for track: Node3D in _tracks:
 		track.free()
 	for path: String in [_temp_path, _temp_path + ".tmp"]:
@@ -655,7 +656,7 @@ func _test_preferences() -> void:
 	_expect(prefs.best(1, 4, "cats") < 0 and prefs.best(1, 3, "minecraft") < 0, "unused difficulty and mode combinations stay empty")
 	for invalid: float in [0.0, -1.0, INF, -INF, NAN]:
 		_expect(not prefs.record(0, 2, invalid, "cats"), "reject invalid race time %s" % invalid)
-	_expect(not prefs.record(-1, 2, 50, "cats") and not prefs.record(3, 2, 50, "cats"), "reject out-of-range course records")
+	_expect(not prefs.record(-1, 2, 50, "cats") and not prefs.record(15, 2, 50, "cats"), "reject out-of-range course records")
 	_expect(not prefs.record(0, 1, 50, "cats") and not prefs.record(0, 5, 50, "cats"), "reject out-of-range difficulty records")
 	_expect(not prefs.record(0, 2, 50, "unknown"), "reject unknown game-mode records")
 	prefs.selected_character = 5
@@ -704,3 +705,41 @@ func _test_preferences() -> void:
 	_expect(sanitized.values.reduced_motion == false, "loading ignores a wrong-typed boolean setting")
 	_expect(sanitized.selected_character == 7 and sanitized.selected_course == 0 and sanitized.selected_mode == "cats", "loading sanitizes racer and course selections")
 	_expect(sanitized.records.is_empty(), "loading ignores corrupt or nonpositive record values")
+
+
+func _test_progress_and_ghosts() -> void:
+	var prefs: RefCounted = Prefs.new()
+	prefs.file_path = _temp_path
+	_expect(prefs.cup_unlocked(0) and not prefs.cup_unlocked(1), "only the first cup is open on a new save")
+	_expect(prefs.record_trophy(0, 2, 4), "a fourth-place cup is still recorded")
+	_expect(not prefs.cup_unlocked(1), "fourth place does not open the next cup")
+	_expect(prefs.record_trophy(0, 3, 3) and prefs.cup_unlocked(1), "a podium on any level opens the next cup")
+	_expect(not prefs.cup_unlocked(2), "cups open one at a time")
+	_expect(prefs.cup_unlocked(4), "the Seaside Cup opens with a Paw Cup podium")
+	_expect(prefs.track_unlocked(4) and not prefs.track_unlocked(6), "tracks follow their cup's lock")
+	_expect(prefs.paint_unlocked(0) and not prefs.paint_unlocked(1), "gold paint waits for a cup win")
+	_expect(prefs.record_trophy(0, 2, 1) and prefs.paint_unlocked(1), "winning a cup earns gold paint")
+	_expect(not prefs.paint_unlocked(2), "neon paint waits for the last cup")
+	prefs.record_trophy(1, 2, 2)
+	prefs.record_trophy(2, 2, 3)
+	_expect(prefs.cup_unlocked(3) and prefs.paint_unlocked(2), "opening the Zoomies Cup earns neon paint")
+	prefs.values.paint = 3
+	_expect(not prefs.paint_unlocked(3) and prefs.active_paint() == 0, "a locked paint falls back to the racer's own colour")
+	_expect(prefs.record_place(5, 2, 2) and not prefs.record_place(5, 2, 4) and prefs.best_place(5, 2) == 2, "best finishing place only improves")
+	var run := PackedFloat32Array()
+	for i in range(120): run.append_array(PackedFloat32Array([float(i) * 0.5, 0.0, 0.0, 0.0]))
+	_expect(prefs.record_trial(7, 90.5, 3, run), "first time trial sets a record")
+	_expect(not prefs.record_trial(7, 91.0, 3, run), "slower time trial keeps the old record and ghost")
+	var ghost: Dictionary = prefs.load_ghost(7)
+	_expect(int(ghost.get("character", -1)) == 3 and ghost.get("samples", PackedFloat32Array()) == run, "ghost round-trips through its file")
+	var reloaded: RefCounted = Prefs.new()
+	reloaded.file_path = _temp_path
+	reloaded.load_data()
+	_near(reloaded.trial_best(7), 90.5, 0.0001, "time trial record survives a reload")
+	_expect(reloaded.cup_unlocked(1) and reloaded.best_place(5, 2) == 2, "trophies and places survive a reload")
+	var ghost_path: String = _temp_path.get_base_dir().path_join("ghost_cats_7.bin")
+	var damaged := FileAccess.open(ghost_path, FileAccess.WRITE)
+	damaged.store_var({"character": 99, "samples": PackedFloat32Array([1.0, 2.0, 3.0])})
+	damaged.close()
+	_expect(prefs.load_ghost(7).is_empty(), "a damaged ghost file is ignored")
+	DirAccess.remove_absolute(ghost_path)

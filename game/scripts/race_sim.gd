@@ -21,11 +21,16 @@ var road_half := 9.0
 ## previous Fast cats pace and its saved best-lap key.
 var difficulty := 2
 var mode := "cats"
+## Human racers occupy the first slots: 1 normally, up to 4 in split-screen.
+var humans := 1
+var _extra_controls: Array = []
 var world: Node3D
 var _rng := RandomNumberGenerator.new()
 var _hazard_serial := 0
 
-func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "cats") -> void:
+## rivals = 0 is a time trial: one racer, no item boxes.
+## `others` is the other humans' characters: one int (-1 for none) or an Array.
+func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "cats", others: Variant = -1, rivals: int = 7) -> void:
 	world = track
 	track_length = float(world.length)
 	road_half = float(world.road_width) * 0.5
@@ -42,10 +47,15 @@ func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "
 	# the same item layout so their extra race pressure is predictable.
 	_rng.seed = 9419 + character * 117 + 2
 	var roster: Array[int] = [character]
+	for other in (others if others is Array else [others]):
+		if int(other) >= 0 and int(other) <= 7 and int(other) not in roster and roster.size() < 4: roster.append(int(other))
+	humans = roster.size()
 	for id in range(8):
-		if id != character: roster.append(id)
-	for i in range(8):
-		var grid_slot: int = [6, 0, 1, 2, 3, 4, 5, 7][i]
+		if id not in roster and roster.size() < humans + clampi(rivals, 0, 7): roster.append(id)
+	# Humans start together on the back rows; one player keeps the old grid.
+	var grid: Array = [[6, 0, 1, 2, 3, 4, 5, 7], [6, 7, 0, 1, 2, 3, 4, 5], [6, 7, 4, 0, 1, 2, 3, 5], [6, 7, 4, 5, 0, 1, 2, 3]][humans - 1]
+	for i in range(roster.size()):
+		var grid_slot: int = grid[i]
 		var d := -8.0 - float(grid_slot / 2) * 7.0
 		racers.append({"character": roster[i], "distance": d, "lane": -3.2 if grid_slot % 2 == 0 else 3.2,
 			"speed": 0.0, "angle": 0.0, "steer": 0.0, "boost": 100.0, "turbo": 0.0,
@@ -54,12 +64,15 @@ func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "
 			"lap": 1, "last_lap_at": 0.0, "lap_time": 0.0, "best_lap": -1.0,
 			"ai_item_time": 3.0 + i * 1.7, "pad_cooldown": 0.0, "bump_cooldown": 0.0,
 			"position": Vector3.ZERO, "yaw": 0.0, "coins": 0})
-	for spot in world.item_spots:
+	for spot in (world.item_spots if rivals > 0 else []):
 		pickups.append({"distance": float(spot.distance), "lane": float(spot.lane), "cooldown": 0.0})
 	_update_transforms()
 	snap_interpolation()
 
-func tick(dt: float, controls: Dictionary) -> void:
+## `extra` is player two's controls, or an Array of controls for players 2-4.
+func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
+	_extra_controls = (extra as Array).duplicate() if extra is Array else [extra]
+	_extra_controls.push_front(controls)
 	if finished or dt <= 0: return
 	dt = minf(dt, 0.05)
 	race_time += dt
@@ -85,7 +98,7 @@ func tick(dt: float, controls: Dictionary) -> void:
 		r.boost = minf(100, float(r.boost) + dt * 5.5)
 		r.hop_timer = maxf(0, float(r.hop_timer) - dt)
 		r.hop = sin((1.0 - float(r.hop_timer) / 0.55) * PI) * 1.3 if float(r.hop_timer) > 0 else 0.0
-		if i == 0: _player_step(r, controls, dt)
+		if i < humans: _player_step(r, _controls_of(i), dt, i)
 		else: _ai_step(r, i, dt)
 		var safe_lane := road_half - lateral_extent(float(r.angle))
 		if absf(float(r.lane)) > safe_lane:
@@ -94,7 +107,7 @@ func tick(dt: float, controls: Dictionary) -> void:
 			if float(r.bump_cooldown) <= 0:
 				r.speed = float(r.speed) * 0.72
 				r.bump_cooldown = 0.7
-				if i == 0: events.append({"kind": "wall", "text": "Easy on the fence!"})
+				if i < humans: events.append({"kind": "wall", "text": "Easy on the fence!", "player": i})
 	# Contact is solid every tick, including the audiovisual cooldown interval.
 	_bump_cars()
 	for i in range(racers.size()):
@@ -109,21 +122,28 @@ func tick(dt: float, controls: Dictionary) -> void:
 			r.last_lap_at = race_time
 			if float(r.best_lap) < 0 or float(r.lap_time) < float(r.best_lap): r.best_lap = r.lap_time
 			r.lap = new_lap
-			if i == 0 and new_lap <= LAPS:
-				events.append({"kind": "lap", "text": "FINAL LAP!" if new_lap == LAPS else "LAP %d / %d" % [new_lap, LAPS]})
+			if i < humans and new_lap <= LAPS:
+				events.append({"kind": "lap", "text": "FINAL LAP!" if new_lap == LAPS else "LAP %d / %d" % [new_lap, LAPS], "player": i})
 		if float(r.distance) >= track_length * LAPS:
 			var forward_distance := float(r.distance) - old_d
 			var fraction := clampf((track_length * LAPS - old_d) / maxf(forward_distance, .00001), 0, 1)
 			r.finish_time = race_time - dt + dt * fraction
 			r.distance = track_length * LAPS
 	_update_transforms()
-	if bool(controls.get("reset", false)):
-		_store_previous(racers[0])
-	if float(racers[0].finish_time) >= 0:
+	for i in range(humans):
+		if bool(_controls_of(i).get("reset", false)):
+			_store_previous(racers[i])
+	var all_humans_done := true
+	for i in range(humans):
+		if float(racers[i].finish_time) < 0: all_humans_done = false
+	if all_humans_done:
 		finished = true
 		events.append({"kind": "finish", "text": "FINISH!"})
 
-func _player_step(r: Dictionary, controls: Dictionary, dt: float) -> void:
+func _controls_of(index: int) -> Dictionary:
+	return _extra_controls[index] if index < _extra_controls.size() and _extra_controls[index] is Dictionary else {}
+
+func _player_step(r: Dictionary, controls: Dictionary, dt: float, index: int = 0) -> void:
 	var steer := clampf(float(controls.get("steer", 0)), -1, 1)
 	var throttle := clampf(float(controls.get("throttle", 0)), 0, 1)
 	var brake := clampf(float(controls.get("brake", 0)), 0, 1)
@@ -132,14 +152,14 @@ func _player_step(r: Dictionary, controls: Dictionary, dt: float) -> void:
 	if bool(controls.get("boost", false)) and float(r.boost) >= 30 and float(r.stun) <= 0:
 		r.boost = float(r.boost) - 30
 		r.turbo = maxf(float(r.turbo), 1.65)
-		events.append({"kind": "boost", "text": "PAW POWER!"})
-	if bool(controls.get("item", false)): _use_item(0)
+		events.append({"kind": "boost", "text": "PAW POWER!", "player": index})
+	if bool(controls.get("item", false)): _use_item(index)
 	if bool(controls.get("reset", false)):
 		r.lane = 0.0
 		r.angle = 0.0
 		r.speed = 8.0
 		r.stun = 0.0
-		events.append({"kind": "reset", "text": "Back on track"})
+		events.append({"kind": "reset", "text": "Back on track", "player": index})
 	if wants_drift and not bool(r.drifting):
 		r.hop_timer = 0.55
 		r.drift_direction = signf(steer)
@@ -150,7 +170,7 @@ func _player_step(r: Dictionary, controls: Dictionary, dt: float) -> void:
 		if float(r.drift) >= 0.75:
 			r.turbo = maxf(float(r.turbo), 1.65 if float(r.drift) >= 1.6 else 0.85)
 			r.boost = minf(100, float(r.boost) + 10)
-			events.append({"kind": "drift", "text": "SUPER MINI-TURBO!" if float(r.drift) >= 1.6 else "MINI-TURBO!"})
+			events.append({"kind": "drift", "text": "SUPER MINI-TURBO!" if float(r.drift) >= 1.6 else "MINI-TURBO!", "player": index})
 		r.drift = 0.0
 	r.drifting = wants_drift
 	r.steer = lerpf(float(r.steer), steer, minf(1, dt * 9))
@@ -185,7 +205,9 @@ func _ai_step(r: Dictionary, i: int, dt: float) -> void:
 	# recovery and passing rather than changing the player's handling.
 	var tier := difficulty - 2
 	var base: float = float(Data.TOP_SPEED[ch]) * float([1.10, 1.12, 1.21][tier])
-	var behind := float(racers[0].distance) - float(r.distance)
+	var lead_human := float(racers[0].distance)
+	for h in range(1, humans): lead_human = maxf(lead_human, float(racers[h].distance))
+	var behind := lead_human - float(r.distance)
 	base *= 1.0 + clampf(behind / track_length, float([-0.10, -0.09, -0.07][tier]), float([0.07, 0.08, 0.125][tier]))
 	base *= 0.98 + sin(race_time * 0.27 + i * 1.4) * 0.035
 	if float(r.turbo) > 0: base *= 1.35
@@ -267,14 +289,14 @@ func _check_pickups(r: Dictionary, index: int, old_d: float) -> void:
 		p.cooldown = 5.0
 		r.item = ITEMS[_rng.randi_range(0, ITEMS.size() - 1)]
 		r.coins = int(r.coins) + 1
-		if index == 0: events.append({"kind": "pickup", "text": item_name(str(r.item))})
+		if index < humans: events.append({"kind": "pickup", "text": item_name(str(r.item)), "player": index})
 	if float(r.pad_cooldown) <= 0:
 		for pad in world.boost_spots:
 			if absf(float(r.lane) - float(pad.lane)) < 3.0 and _crossed(old_d, float(r.distance), float(pad.distance)):
 				r.turbo = maxf(float(r.turbo), 1.4)
 				r.pad_cooldown = 1.0
 				r.hop_timer = 0.55
-				if index == 0: events.append({"kind": "boost", "text": "BOOST STRIP!"})
+				if index < humans: events.append({"kind": "boost", "text": "BOOST STRIP!", "player": index})
 
 func _crossed(old_d: float, new_d: float, point: float) -> bool:
 	var ahead := fposmod(point - old_d, track_length)
@@ -312,8 +334,8 @@ func _use_item(index: int) -> void:
 			if target >= 0:
 				_hit(target, 1.55, "Bonked by a flying fish!", .4, index)
 				events.append({"kind": "projectile", "from": index, "to": target})
-			elif index == 0:
-				events.append({"kind": "info", "text": "No rival in fish range"})
+			elif index < humans:
+				events.append({"kind": "info", "text": "No rival in fish range", "player": index})
 		"purrquake":
 			var targets := 0
 			for target in range(racers.size()):
@@ -322,8 +344,8 @@ func _use_item(index: int) -> void:
 				targets += 1
 				_hit(target, .9, "Caught in a Purrquake!", .62)
 			events.append({"kind": "purr_wave", "from": index})
-			if targets == 0 and index == 0:
-				events.append({"kind": "info", "text": "No rivals close enough for Purrquake"})
+			if targets == 0 and index < humans:
+				events.append({"kind": "info", "text": "No rivals close enough for Purrquake", "player": index})
 		"feather_fan":
 			var direction := signf(float(r.drift_direction))
 			if direction == 0: direction = 1.0 if index % 2 == 0 else -1.0
@@ -357,7 +379,7 @@ func _use_item(index: int) -> void:
 			hazards.append({"id": _next_hazard_id(), "kind": "treat", "distance": fposmod(treat_distance, track_length),
 				"lane": clampf(treat_lane + treat_side * 2.35, -treat_limit, treat_limit), "owner": index, "life": 12.0})
 			events.append({"kind": "treat_toss", "from": index})
-	if index == 0: events.append({"kind": "item", "text": item_name(item) + "!"})
+	if index < humans: events.append({"kind": "item", "text": item_name(item) + "!", "player": index})
 
 func _check_hazards(r: Dictionary, index: int) -> void:
 	if float(r.hop) > 0.55: return
@@ -377,18 +399,18 @@ func _hit(index: int, duration: float, message: String = "You've been yarn-balle
 	var r := racers[index]
 	if float(r.shield) > 0:
 		r.shield = 0.0
-		if index == 0: events.append({"kind": "shield", "text": "Bubble saved you!"})
+		if index < humans: events.append({"kind": "shield", "text": "Bubble saved you!", "player": index})
 		return
 	if allow_reflect and source_index >= 0 and source_index < racers.size() and source_index != index and float(r.parry) > 0:
 		r.parry = 0.0
 		_hit(source_index, .92, "Pawfect Parry! Your hit bounced back.", .56, -1, false)
 		events.append({"kind": "paw_parry", "from": index, "to": source_index})
-		if index == 0: events.append({"kind": "info", "text": "Pawfect Parry!"})
+		if index < humans: events.append({"kind": "info", "text": "Pawfect Parry!", "player": index})
 		return
 	r.stun = duration
 	r.speed = float(r.speed) * speed_factor
 	r.drift = 0.0
-	if index == 0: events.append({"kind": "hit", "text": message})
+	if index < humans: events.append({"kind": "hit", "text": message, "player": index})
 
 func _bump_cars() -> void:
 	# Separating-axis hulls match the actual kart width/length, including steering.
@@ -430,7 +452,7 @@ func _bump_cars() -> void:
 					if float(ra.bump_cooldown) <= 0 and float(rb.bump_cooldown) <= 0:
 						ra.bump_cooldown = .3
 						rb.bump_cooldown = .3
-						if a == 0 or b == 0: events.append({"kind": "bump"})
+						if a < humans or b < humans: events.append({"kind": "bump", "player": a if a < humans else b})
 		if not changed: break
 	for r in racers:
 		var limit := road_half - lateral_extent(float(r.angle))
@@ -501,8 +523,8 @@ func standings() -> Array[int]:
 		return float(ra.distance) > float(rb.distance))
 	return result
 
-func player_place() -> int:
-	return standings().find(0) + 1
+func player_place(index: int = 0) -> int:
+	return standings().find(index) + 1
 
 func drain_events() -> Array[Dictionary]:
 	var pending := events.duplicate()

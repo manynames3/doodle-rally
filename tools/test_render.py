@@ -14,6 +14,7 @@ parser.add_argument("--godot", help="Path to a Linux Godot 4.7.2 binary; runs th
 parser.add_argument("--app", help="Path to an exported Linux build to test in place of the source project")
 parser.add_argument("--out", default=tempfile.mkdtemp(prefix="doodle-render-"), help="Folder for screenshots and logs")
 parser.add_argument("--jobs", type=int, default=2)
+parser.add_argument("--size", default="1280x800", help="Window size, e.g. 1920x1080 for store screenshots")
 parser.add_argument("case", nargs="*", help="Case names to run; default all")
 args = parser.parse_args()
 if not args.godot and not args.app:
@@ -27,9 +28,13 @@ sel = args.case
 def run(case):
     name, screen, mode, course, character = case
     difficulty = 4 if name in ("track_hard", "quarry_hard") else 2
-    cmd = ["xvfb-run", "-a", "-s", "-screen 0 1280x800x24", *LAUNCH, "--rendering-driver", "vulkan", "--audio-driver", "Dummy",
-           "--resolution", "1280x800", "--", "--qa", "--qa-screen=" + screen, "--qa-mode=" + mode, "--qa-course=%d" % course,
-           "--qa-character=%d" % character, "--qa-difficulty=%d" % difficulty, "--qa-distance=65", "--qa-output=%s/%s.png" % (OUT, name), "--qa-quit"]
+    cmd = ["xvfb-run", "-a", "-s", "-screen 0 %sx24" % args.size, *LAUNCH, "--rendering-driver", "vulkan", "--audio-driver", "Dummy",
+           "--resolution", args.size, "--", "--qa", "--qa-screen=" + screen, "--qa-mode=" + mode, "--qa-course=%d" % course,
+           "--qa-character=%d" % character, "--qa-difficulty=%d" % difficulty, "--qa-distance=%d" % (420 if name.endswith(("esses_race", "pass_race", "switchback_race", "note_race", "sweep_race", "drift_race", "rewind_race")) else 65), "--qa-output=%s/%s.png" % (OUT, name), "--qa-quit"]
+    if name.startswith("split_screen"): cmd.append("--qa-players=2")
+    if name.startswith("four_player"): cmd.append("--qa-players=4")
+    if name.startswith("three_player"): cmd.append("--qa-players=3")
+    if name.startswith("time_trial"): cmd.append("--qa-trial")
     if name == "mak_doong_garage_boost": cmd.append("--qa-garage-phase=3.2")
     if name == "zizi_garage_brake": cmd.append("--qa-garage-phase=4.2")
     items = {"purrquake_race": "purrquake", "pawfect_parry_race": "paw_parry", "feather_fan_race": "feather_fan", "treat_trail_race": "treat_trail"}
@@ -43,7 +48,7 @@ def run(case):
         return name, "TIMEOUT"
     out = r.stdout + r.stderr
     open("%s/%s.log" % (OUT, name), "w").write(out)
-    state = "splash" if screen == "splash" else "menu" if screen in ("startup", "title", "settings", "characters", "tracks", "garage") else "results" if screen == "results" else "racing"
+    state = "splash" if screen == "splash" else "menu" if screen in ("startup", "title", "settings", "controls", "characters", "tracks", "garage") else "results" if screen == "results" else "racing"
     marker = "QA_STATE %s screen=%s mode=%s character=%d difficulty=%d" % (state, screen, mode, character, difficulty)
     problems = []
     if r.returncode: problems.append("exit %d" % r.returncode)

@@ -9,7 +9,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures := 0
-	for course in range(3):
+	for course in range(12):
 		var world: Node3D = World.new()
 		root.add_child(world)
 		world.build(course, "cats")
@@ -39,5 +39,5 @@ func _run() -> void:
 			failures += 1
 			push_error("Difficulty progression is not competitive and ordered on course %d" % course)
 		world.free()
-	print("DIFFICULTY_BENCHMARK %d courses; %d failures" % [3,failures])
+	print("DIFFICULTY_BENCHMARK %d courses; %d failures" % [12, failures])
 	quit(1 if failures else 0)

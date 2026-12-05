@@ -33,6 +33,26 @@ PROFILES = {
         "answer": [12, 15, 19, 22, 19, 17, 15, 12],
         "style": "arcade",
     },
+    # Title and menus: the workshop kit at an easy walk, in F, with a rising question
+    # in the motif that the answer resolves.
+    "menu": {
+        "bpm": 113,
+        "roots": [65, 62, 58, 60],
+        "quality": ["major", "minor", "major", "major"],
+        "motif": [0, 2, 4, 7, 9, 7, 4, 5],
+        "answer": [4, 7, 9, 12, 11, 9, 7, 4],
+        "style": "workshop",
+    },
+    # Seaside: bright major-key island adventure, I-vi-IV-V in G. Listed last so
+    # the other tracks keep their generator seeds.
+    "seaside": {
+        "bpm": 126,
+        "roots": [67, 64, 60, 62],
+        "quality": ["major", "minor", "major", "major"],
+        "motif": [0, 4, 7, 9, 7, 4, 2, 4],
+        "answer": [7, 9, 12, 14, 12, 9, 7, 5],
+        "style": "adventure",
+    },
 }
 
 
@@ -143,7 +163,7 @@ def write_track(name: str, profile: dict) -> None:
     duration = BARS * bar_time
     frames = round(duration * RATE)
     mix = np.zeros((frames, 2), dtype=np.float64)
-    rng = np.random.default_rng(260913 + ["desk", "castle", "sky"].index(name) * 97)
+    rng = np.random.default_rng(260913 + list(PROFILES).index(name) * 97)
 
     for bar in range(BARS):
         section = bar // 16
@@ -285,5 +305,7 @@ def write_track(name: str, profile: dict) -> None:
 
 
 if __name__ == "__main__":
-    for track, settings in PROFILES.items():
-        write_track(track, settings)
+    import sys
+    # Pass track names to build only those; by default every track is rebuilt.
+    for track in sys.argv[1:] or list(PROFILES):
+        write_track(track, PROFILES[track])

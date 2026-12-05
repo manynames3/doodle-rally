@@ -2,11 +2,12 @@
 """Native Mac release smoke tests and unedited engine screenshots (isolated saves)."""
 from pathlib import Path
 import argparse
+import os
 import subprocess
 import struct
 import re
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 APP = ROOT / f"builds/Doodle Rally {VERSION}.app/Contents/MacOS/Doodle Rally — Cat Racers"
 SHOTS = ROOT / f"screenshots/{VERSION}"
 LOGS = ROOT / f"docs/test-results/{VERSION}"
@@ -17,6 +18,7 @@ CASES = [
     ("startup_transition", "startup", "cats", 1, 0),
     ("intro", "title", "cats", 1, 0),
     ("settings", "settings", "cats", 1, 0),
+    ("how_to_play", "controls", "cats", 1, 0),
     ("character_select", "characters", "cats", 1, 0),
     ("character_select_luna", "characters", "cats", 1, 1),
     ("character_select_milo", "characters", "cats", 1, 2),
@@ -31,6 +33,8 @@ CASES = [
     ("minecraft_characters", "characters", "minecraft", 1, 0),
     ("track_select", "tracks", "cats", 1, 0),
     ("track_hard", "tracks", "cats", 2, 0),
+    ("track_select_whisker", "tracks", "cats", 4, 0),
+    ("track_select_zoomies", "tracks", "cats", 10, 0),
     ("zizi_garage", "garage", "cats", 1, 0),
     ("mak_doong_garage", "garage", "cats", 1, 6),
     ("mak_doong_garage_boost", "garage", "cats", 1, 6),
@@ -40,6 +44,19 @@ CASES = [
     ("mak_doong_race", "race", "cats", 1, 6),
     ("desktop_race", "race", "cats", 0, 0),
     ("glitch_race", "race", "cats", 2, 0),
+    ("eraser_esses_race", "race", "cats", 3, 0),
+    ("pinecone_pass_race", "race", "cats", 4, 0),
+    ("neon_switchback_race", "race", "cats", 5, 0),
+    ("sticky_note_race", "race", "cats", 6, 0),
+    ("lakeside_sweep_race", "race", "cats", 7, 0),
+    ("packet_drift_race", "race", "cats", 8, 0),
+    ("eraser_rewind_race", "race", "cats", 9, 0),
+    ("lakeside_rewind_race", "race", "cats", 10, 0),
+    ("neon_rewind_race", "race", "cats", 11, 0),
+    ("sandcastle_shore_race", "race", "cats", 12, 0),
+    ("palm_bay_race", "race", "cats", 13, 3),
+    ("lighthouse_sprint_race", "race", "cats", 14, 6),
+    ("track_select_seaside", "tracks", "cats", 12, 0),
     ("purrquake_race", "race", "cats", 1, 0),
     ("pawfect_parry_race", "race", "cats", 1, 0),
     ("feather_fan_race", "race", "cats", 1, 0),
@@ -50,12 +67,23 @@ CASES = [
     ("drive_mak_doong", "drive", "cats", 1, 6),
     ("drive_minecraft", "drive", "minecraft", 1, 0),
     ("results_zizi", "results", "cats", 1, 0),
+    ("split_screen_race", "race", "cats", 4, 0),
+    ("time_trial_race", "race", "cats", 7, 2),
+    ("split_screen_results", "results", "cats", 1, 0),
+    ("split_screen_characters", "characters", "cats", 1, 0),
+    ("four_player_race", "race", "cats", 2, 0),
+    ("three_player_race", "race", "cats", 8, 0),
+    ("four_player_characters", "characters", "cats", 1, 0),
+    ("four_player_quarry", "race", "cats", 1, 0),
     ("results_mak_doong", "results", "cats", 1, 6),
 ]
 parser = argparse.ArgumentParser()
+parser.add_argument("--app", help="Path to a built .app; defaults to builds/ for this version")
 parser.add_argument("--case", action="append", choices=[case[0] for case in CASES], help="Run only this case; repeat to select several.")
 args = parser.parse_args()
 selected_cases = [case for case in CASES if not args.case or case[0] in args.case]
+if args.app:
+    APP = Path(args.app).resolve() / "Contents/MacOS/Doodle Rally — Cat Racers"
 for name, screen, mode, course, character in selected_cases:
     screenshot = SHOTS / (name + ".png")
     # A previous capture must not make a failed run appear successful.
@@ -64,7 +92,12 @@ for name, screen, mode, course, character in selected_cases:
     command = [str(APP), "--resolution", "1280x800", "--windowed", "--", "--qa", "--qa-screen=" + screen, "--qa-mode=" + mode,
         "--qa-course=" + str(course), "--qa-character=" + str(character),
         "--qa-difficulty=" + str(difficulty),
-        "--qa-distance=65", "--qa-output=" + str(screenshot), "--qa-quit"]
+        "--qa-distance=%d" % (420 if name.endswith(("esses_race", "pass_race", "switchback_race", "note_race", "sweep_race", "drift_race", "rewind_race")) else 65),
+        "--qa-output=" + str(screenshot), "--qa-quit"]
+    if name.startswith("split_screen"): command.append("--qa-players=2")
+    if name.startswith("four_player"): command.append("--qa-players=4")
+    if name.startswith("three_player"): command.append("--qa-players=3")
+    if name.startswith("time_trial"): command.append("--qa-trial")
     if name == "mak_doong_garage_boost": command.append("--qa-garage-phase=3.2")
     if name == "zizi_garage_brake": command.append("--qa-garage-phase=4.2")
     item_cases = {"purrquake_race": "purrquake", "pawfect_parry_race": "paw_parry", "feather_fan_race": "feather_fan", "treat_trail_race": "treat_trail"}
@@ -90,7 +123,7 @@ for name, screen, mode, course, character in selected_cases:
     print(name + ": " + str(result.returncode), flush=True)
     for line in output.splitlines():
         if "QA_DRIVE" in line or "QA_FRAME_TIMES" in line: print(line, flush=True)
-    expected_state = "splash" if screen == "splash" else "menu" if screen in ("startup", "title", "settings", "characters", "tracks", "garage") else "results" if screen == "results" else "racing"
+    expected_state = "splash" if screen == "splash" else "menu" if screen in ("startup", "title", "settings", "controls", "characters", "tracks", "garage") else "results" if screen == "results" else "racing"
     expected_marker = f"QA_STATE {expected_state} screen={screen} mode={mode} character={character} difficulty={difficulty}"
     expected_animation = "QA_GARAGE state=boost" if name == "mak_doong_garage_boost" else "QA_GARAGE state=brake" if name == "zizi_garage_brake" else ""
     expected_spins = {
@@ -141,6 +174,7 @@ for name, screen, mode, course, character in selected_cases:
             if not marker_match or int(marker_match.group(1)) != expected_visuals:
                 raise SystemExit(f"Expected {expected_visuals} minimap threat markers for {name}: {map_lines}")
     dimensions = struct.unpack(">II", screenshot.read_bytes()[16:24])
-    if dimensions != (1280, 800):
+    # Hosted CI Macs have a 1024x768 display, which clamps the window.
+    if dimensions != (1280, 800) and not os.environ.get("QA_ANY_SIZE"):
         raise SystemExit(f"Unexpected native capture dimensions for {name}: {dimensions}")
 print(f"Native release: {len(selected_cases)} views/driving checks passed.", flush=True)

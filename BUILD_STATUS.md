@@ -1,4 +1,14 @@
-# Build status — November 26, 2026
+# Build status — December 4, 2026
+
+## Doodle Rally — Cat Racers 1.6.0
+
+Adds a fourth scenery theme (seaside) and twelve tracks (15 in all) in five cups with podium unlocks, split-screen for up to four players, time trial with ghost replays, key rebinding with PlayStation and Switch labels, earnable kart paints, a menu theme, a final-lap tempo lift and positional rival engines. Fixes the wheel strobe at speed and the thrown fish sweeping through the camera.
+
+All **991 counted functional checks** passed across the seven source suites, with three temporal collision replays and zero violations. The world suite also builds all 15 tracks in both modes and races each one to the finish with seven Hard rivals, races two- and four-player split-screen to the end, and runs a time trial. GitHub Actions runs these on every push and builds the Mac, Windows and Linux apps; the Linux build passes the render smoke test and the Windows build races on a hosted Windows machine under Direct3D 12.
+
+The new tracks cost about the same to draw as the originals of their theme (0.82–0.99 M triangles on desk and neon layouts, 0.88–1.03 M on seaside, 2.5–2.8 M on quarry layouts, in the standard QA frame). Split-screen draws each player's view, so geometry scales with players: 6.5 M triangles for two players on a quarry layout and 3.0 M for four on Glitch Core. Split-screen drops ambient occlusion; three or four players also use a single 70 m shadow cascade, which brought four players on Block Quarry from 10.9 M to 8.3 M triangles and 4,360 to 3,602 draw calls (about 2.1 M per view, under a one-player frame). That is still the case most likely to need a strong GPU.
+
+Not verified: frame rate on physical hardware, especially split-screen; controllers on real devices; notarization. GitHub's hosted Macs expose an Apple5-class virtual GPU on which Godot's Metal shaders exceed the 16-sampler limit and textured scenery draws black, so they cannot validate the 3D scenes. The materials involved are unchanged since 1.5.0. Check the Mac build on a real Mac before release. See `docs/releases/1.6.0.md`.
 
 ## Doodle Rally — Cat Racers 1.5.0
 

@@ -6,8 +6,9 @@ func _initialize() -> void:
 		quit(1)
 		return
 	assert(float(script.DESKTOP_SHEET_TOP) - float(script.DESKTOP_DECK_TOP) >= 0.15, "Desktop Dojo paper surface stays above the wooden tabletop to prevent depth-buffer flicker")
+	var Data = load("res://scripts/rally_data.gd")
 	for mode in ["cats", "minecraft"]:
-		for index in range(3):
+		for index in range(Data.TRACK_COUNT):
 			var world: Node3D = script.new()
 			root.add_child(world)
 			world.build(index, mode)
@@ -29,7 +30,94 @@ func _initialize() -> void:
 			world.set_animations_enabled(false)
 			assert(not world.is_processing(), "Reduced motion must stop shader time updates")
 			world.set_animations_enabled(true)
+			assert(world.length > 1150.0 and world.length < 1700.0, "Track length stays in the tuned range")
+			assert(world.sample(0).distance_to(world.sample(world.length)) < 0.5, "Lap seam is closed")
 			print("WORLD_VALID ", mode, " course=", index, " length=", world.length, " nodes=", world.get_child_count(), " seam=", world.sample(0).distance_to(world.sample(world.length)), " items=", world.item_spots.size())
 			root.remove_child(world)
 			world.free()
+	# Every track must be raceable: an automatic driver and seven AI rivals on
+	# Hard all finish three laps, and nobody stalls against a fence.
+	var Sim = load("res://scripts/race_sim.gd")
+	for index in range(Data.TRACK_COUNT):
+		var world: Node3D = script.new()
+		root.add_child(world)
+		world.build(index, "cats")
+		var race = Sim.new()
+		race.setup(world, 0, 4, "cats")
+		var steps := 0
+		while steps < 60 * 400:
+			var r: Dictionary = race.racers[0]
+			race.tick(1.0 / 60.0, {"steer": clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1), "throttle": 1.0, "brake": 0.0, "drift": false, "boost": false, "item": false, "reset": false})
+			steps += 1
+			var all_done := true
+			for racer in race.racers:
+				if float(racer.finish_time) < 0: all_done = false
+			if all_done: break
+		var slowest := 0.0
+		for racer in race.racers:
+			assert(float(racer.finish_time) > 0, "Every racer finishes track %d" % index)
+			slowest = maxf(slowest, float(racer.finish_time))
+		assert(slowest < 330.0, "No racer stalls on track %d" % index)
+		print("TRACK_RACE ", index, " ", Data.COURSES[index], " length=", snappedf(world.length, 1), " player=", snappedf(float(race.racers[0].finish_time), 0.1), " slowest=", snappedf(slowest, 0.1))
+		root.remove_child(world)
+		world.free()
+	# Split-screen: two humans race, events say whose they are, and the race
+	# only ends once both humans have crossed the line.
+	var duel_world: Node3D = script.new()
+	root.add_child(duel_world)
+	duel_world.build(0, "cats")
+	var duel = Sim.new()
+	duel.setup(duel_world, 2, 2, "cats", 5)
+	assert(duel.humans == 2 and int(duel.racers[1].character) == 5, "Player two drives their chosen racer")
+	assert(absf(float(duel.racers[0].distance) - float(duel.racers[1].distance)) < 0.01, "Both players start on the same grid row")
+	var tagged := {0: 0, 1: 0}
+	var finished_alone := false
+	for step in range(60 * 400):
+		var controls: Array = []
+		for h in range(2):
+			var r: Dictionary = duel.racers[h]
+			# Player two lifts off a little so the players finish apart.
+			controls.append({"steer": clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1), "throttle": 1.0 if h == 0 else 0.8, "item": step % 240 == 120})
+		duel.tick(1.0 / 60.0, controls[0], controls[1])
+		for event in duel.drain_events():
+			if event.has("player"): tagged[int(event.player)] += 1
+		if float(duel.racers[0].finish_time) >= 0 and float(duel.racers[1].finish_time) < 0 and duel.finished: finished_alone = true
+		if duel.finished: break
+	assert(duel.finished and float(duel.racers[1].finish_time) > float(duel.racers[0].finish_time), "Race ends after both players finish")
+	assert(not finished_alone, "Race does not end when only player one has finished")
+	assert(int(tagged[0]) > 0 and int(tagged[1]) > 0, "Events are tagged for each player")
+	print("SPLIT_RACE p1=", snappedf(float(duel.racers[0].finish_time), 0.1), " p2=", snappedf(float(duel.racers[1].finish_time), 0.1), " events=", tagged)
+	root.remove_child(duel_world)
+	duel_world.free()
+	var trial_world: Node3D = script.new()
+	root.add_child(trial_world)
+	trial_world.build(4, "cats")
+	var trial = Sim.new()
+	trial.setup(trial_world, 2, 2, "cats", -1, 0)
+	assert(trial.racers.size() == 1 and trial.pickups.is_empty(), "Time trial has one racer and no item boxes")
+	for step in range(60 * 300):
+		var r: Dictionary = trial.racers[0]
+		trial.tick(1.0 / 60.0, {"steer": clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1), "throttle": 1.0})
+		if trial.finished: break
+	assert(trial.finished and trial.player_place() == 1, "A time trial finishes")
+	print("TRIAL_RACE time=", snappedf(float(trial.racers[0].finish_time), 0.1))
+	root.remove_child(trial_world)
+	trial_world.free()
+	var party_world: Node3D = script.new()
+	root.add_child(party_world)
+	party_world.build(2, "cats")
+	var party = Sim.new()
+	party.setup(party_world, 0, 2, "cats", [3, 5, 6])
+	assert(party.humans == 4 and int(party.racers[3].character) == 6, "Four humans race their own cats")
+	for step in range(60 * 400):
+		var all_controls: Array = []
+		for h in range(4):
+			var r: Dictionary = party.racers[h]
+			all_controls.append({"steer": clampf(-float(r.lane) * .3 - float(r.angle) * 2.0, -1, 1), "throttle": 1.0 - h * 0.06})
+		party.tick(1.0 / 60.0, all_controls[0], all_controls.slice(1))
+		if party.finished: break
+	for h in range(4): assert(float(party.racers[h].finish_time) > 0, "Every human finishes a four-player race")
+	print("PARTY_RACE ", [party.racers[0].finish_time, party.racers[3].finish_time])
+	root.remove_child(party_world)
+	party_world.free()
 	quit()

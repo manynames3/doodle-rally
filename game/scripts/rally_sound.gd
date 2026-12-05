@@ -62,10 +62,16 @@ func set_mix(master: float, soundtrack: float, effects: float = 0.8) -> void:
 	_apply_music_levels()
 	_apply_engine_level()
 
+const MENU_THEME := 4
+const FINAL_LAP_TEMPO := 1.06
+var _rivals: Array[AudioStreamPlayer3D] = []
+
+## Theme 0-3 is a course scenery theme; MENU_THEME is the title and menus.
 func play_theme(course: int) -> void:
+	for player in _music_players: player.pitch_scale = 1.0
 	if course == _theme: return
 	_theme = course
-	var name_text: String = ["desk", "castle", "sky"][clampi(course, 0, 2)]
+	var name_text: String = ["desk", "castle", "sky", "seaside", "menu"][clampi(course, 0, MENU_THEME)]
 	var stream := load("res://assets/music/%s.wav" % name_text) as AudioStreamWAV
 	if stream == null: return
 	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -83,6 +89,40 @@ func play_theme(course: int) -> void:
 	_music_active = next_index
 	if not silent: incoming.play()
 	_apply_music_levels()
+
+## The race theme lifts its tempo for the final lap.
+func final_lap() -> void:
+	if _music_active >= 0: _music_players[_music_active].pitch_scale = FINAL_LAP_TEMPO
+
+## A quiet positional engine on a rival kart, so the pack is audible nearby.
+func attach_rival_engine(kart: Node3D) -> void:
+	var player := AudioStreamPlayer3D.new()
+	player.name = "RivalEngine"
+	player.stream = engine.stream
+	player.unit_size = 6.0
+	player.max_distance = 70.0
+	player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	kart.add_child(player)
+	player.position = Vector3.UP * 0.8
+	_rivals.append(player)
+
+func update_rivals(speeds: Array[float], paused: bool = false) -> void:
+	for i in range(mini(speeds.size(), _rivals.size())):
+		var player := _rivals[i]
+		if not is_instance_valid(player): continue
+		var ratio := clampf(speeds[i] / 38.0, 0.0, 1.0)
+		# Offset each rival's pitch a little so the pack does not phase together.
+		player.pitch_scale = 0.72 + ratio * 0.9 + float(i % 4) * 0.025
+		player.volume_db = linear_to_db(maxf(0.0001, master_volume * effects_volume * (0.10 + ratio * 0.12)))
+		player.stream_paused = paused
+		if not silent and not player.playing and player.is_inside_tree(): player.play()
+
+func stop_rivals() -> void:
+	for player in _rivals:
+		if is_instance_valid(player): player.stop()
+
+func clear_rivals() -> void:
+	_rivals.clear()
 
 func update_engine(speed: float, active: bool, paused: bool = false) -> void:
 	_engine_active = active
