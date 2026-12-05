@@ -69,7 +69,7 @@ var _ghost_cursor := 0
 var startup_splash: CanvasLayer
 
 func _ready() -> void:
-	get_window().title = "Doodle Rally — Cat Racers · 1.6.2"
+	get_window().title = "Doodle Rally — Cat Racers · 1.6.3"
 	_qa = "--qa" in OS.get_cmdline_user_args()
 	preferences.enabled = not _qa
 	preferences.load_data()
@@ -707,10 +707,40 @@ func _pause(reason: String = "") -> void:
 	_add_button(box, "Restart race", func(): _start_race(character, course))
 	_add_button(box, "Choose track", _back_to_tracks)
 	_add_button(box, "Intro menu", _back_to_title)
-	if players >= 2:
-		_add_label(box, "P1  WASD · drive   Space · drift   Q · boost   E · item   C · look back   R · recover\nP2  arrows · drive   . · drift   / · boost   , · item   K · look back   L · recover\nControllers go to the last players first; players 3 and 4 need one each", 17, Color("d8dac8"))
-	else:
-		_add_label(box, "WASD / arrows · drive     Space · drift     Shift · boost\nE · item     S / ↓ · brake     C · look back     R · recover", 19, Color("d8dac8"))
+	_add_controls_table(box)
+
+## Every action against every player's keys (live bindings) and the controller.
+func _add_controls_table(box: VBoxContainer) -> void:
+	var pad: Array = {"xbox": ["RT", "LT", "LB", "RB", "X", "R3", "Y"], "playstation": ["R2", "L2", "L1", "R1", "□", "R3", "△"], "nintendo": ["ZR", "ZL", "L", "R", "Y", "RS", "X"]}.get(hud.pad_style if hud else "xbox", [])
+	var rows := [["Gas", "gas"], ["Brake", "brake"], ["Steer", ""], ["Drift", "drift"], ["Boost", "boost"], ["Item", "item"], ["Look back", "look"], ["Recover", "reset"]]
+	var prefixes: Array = ["r_"] if players == 1 else ["p1_", "p2_"]
+	var grid := GridContainer.new()
+	grid.name = "ControlsTable"
+	grid.columns = prefixes.size() + 2
+	grid.add_theme_constant_override("h_separation", 48)
+	grid.add_theme_constant_override("v_separation", 2)
+	var holder := CenterContainer.new()
+	holder.add_child(grid)
+	box.add_child(holder)
+	var heads: Array = ["", "Keyboard"] if players == 1 else ["", "Player 1", "Player 2"]
+	heads.append("Controller" if players <= 2 else "Controller · P3 & P4")
+	for head in heads: _add_label(grid, head, 20, Color("ffd76a"))
+	for i in rows.size():
+		_add_label(grid, rows[i][0], 20, Color("d8dac8")).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		for prefix in prefixes:
+			var keys := "%s %s" % [_key_label(prefix + "left"), _key_label(prefix + "right")] if rows[i][1] == "" else _key_label(prefix + rows[i][1])
+			_add_label(grid, keys, 20, Color("fff4d8"))
+		var stick := "Stick / D-pad"
+		_add_label(grid, stick if rows[i][1] == "" else str(pad[[0, 1, -1, 2, 3, 4, 5, 6][i]]), 20, Color("fff4d8"))
+	if players >= 3:
+		_add_label(box, "Controllers go to the last players first, so players 3 and 4 need one each.", 15, Color("b9c0b8"))
+
+func _key_label(action: String) -> String:
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey:
+			var code: int = event.physical_keycode
+			return {KEY_SHIFT: "Shift", KEY_UP: "↑", KEY_DOWN: "↓", KEY_LEFT: "←", KEY_RIGHT: "→", KEY_SPACE: "Space", KEY_PERIOD: ".", KEY_SLASH: "/", KEY_COMMA: ","}.get(code, OS.get_keycode_string(code))
+	return "—"
 
 func _resume() -> void:
 	if state != "paused": return

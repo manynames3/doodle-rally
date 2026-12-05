@@ -111,6 +111,9 @@ func run() -> void:
 	await key(KEY_ESCAPE, true)
 	await key(KEY_ESCAPE, false)
 	check(main.state == "paused", "Escape opens pause overlay")
+	var table: Node = main.find_child("ControlsTable", true, false)
+	var shown: Array = [] if table == null else table.get_children().map(func(c: Node): return str(c.get("text")))
+	check(table != null and "Shift" in shown and "W" in shown and "Stick / D-pad" in shown, "Pause lists the live key bindings and controller buttons")
 	var snapshot: Dictionary = main.sim.racers[0].duplicate(true)
 	var time: float = main.sim.race_time
 	for i in range(15): await physics_frame
