@@ -1,6 +1,6 @@
 extends RefCounted
 
-var values: Dictionary = {"master_volume": 0.7, "music_volume": 0.55, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0, "key_bindings": {}}
+var values: Dictionary = {"master_volume": 0.7, "music_volume": 0.55, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0, "key_bindings": {}, "paint": 0}
 ## Actions whose main keyboard key can be changed in How to play.
 const REBINDABLE := ["r_gas", "r_brake", "r_left", "r_right", "r_drift", "r_item", "r_boost", "r_look", "r_reset"]
 var records: Dictionary = {}
@@ -35,6 +35,8 @@ func load_data() -> void:
 			if value is int: values[key] = clampi(value, 2, 4)
 		elif key == "graphics_quality":
 			if value is int: values[key] = clampi(value, 0, 2)
+		elif key == "paint":
+			if value is int: values[key] = clampi(value, 0, 3)
 		elif key == "key_bindings":
 			var bindings := {}
 			if value is Dictionary:
@@ -160,3 +162,26 @@ func load_ghost(course: int, mode: String = "cats") -> Dictionary:
 
 func _ghost_path(course: int, mode: String) -> String:
 	return file_path.get_base_dir().path_join("ghost_%s_%d.bin" % [mode, course])
+
+## Paint unlocks follow trophies and records already saved, in any mode.
+func paint_unlocked(paint: int) -> bool:
+	match paint:
+		0: return true
+		1:
+			for place in trophies.values():
+				if int(place) == 1: return true
+			return false
+		2: return cup_unlocked(CUPS - 1, "cats") or cup_unlocked(CUPS - 1, "minecraft")
+		3:
+			for mode in ["cats", "minecraft"]:
+				var all_set := true
+				for course in range(TRACKS):
+					if trial_best(course, mode) < 0: all_set = false
+				if all_set: return true
+			return false
+	return false
+
+## The chosen paint if it is still earned, otherwise the racer's own colour.
+func active_paint() -> int:
+	var paint := int(values.get("paint", 0))
+	return paint if paint_unlocked(paint) else 0

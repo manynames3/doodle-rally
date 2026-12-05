@@ -30,7 +30,7 @@ var selected_course := 1
 var players := 1
 var second_character := 1
 var screen := ""
-var preferences := {"master_volume": 0.8, "music_volume": 0.65, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0, "key_bindings": {}}
+var preferences := {"master_volume": 0.8, "music_volume": 0.65, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0, "key_bindings": {}, "paint": 0}
 var _rebinding := ""
 const KEY_ROWS := [["Accelerate", "r_gas", "Right trigger"], ["Brake", "r_brake", "Left trigger"], ["Steer left", "r_left", "Left stick"], ["Steer right", "r_right", "Left stick"],
 	["Drift / hop", "r_drift", "Left bumper / L1"], ["Use item", "r_item", "X / Square"], ["Boost", "r_boost", "Right bumper / R1"], ["Look back", "r_look", "Right stick click"], ["Recover", "r_reset", "Y / Triangle"]]
@@ -676,7 +676,22 @@ func _show_garage() -> void:
 		_label(_stage,["Speed", "Acceleration", "Handling"][stat],Rect2(815,455+stat*62,190,34),23)
 		_panel(_stage,Rect2(1015,467+stat*62,234,12),Color("444b48"),Color.TRANSPARENT,0,6)
 		_panel(_stage,Rect2(1015,467+stat*62,234*STATS[selected_character][stat],12),Data.COLORS[selected_character],Color.TRANSPARENT,0,6)
-	_label(_stage,"Choose your racer to change your kart.",Rect2(800,663,480,35),19,Color("b8c8bd"))
+	_label(_stage,"PAINT",Rect2(815,640,100,34),21,Color("a4dcef"))
+	var chosen_paint := int(preferences.get("paint", 0))
+	for paint in range(Data.PAINTS.size()):
+		var open: bool = progress == null or progress.paint_unlocked(paint)
+		var swatch_color: Color = Data.COLORS[selected_character] if paint == 0 else Data.PAINT_COLORS[paint]
+		var swatch := _panel(_stage, Rect2(920 + paint * 82, 632, 70, 48), swatch_color if open else Color("3a4040"), GOLD if paint == chosen_paint else Color(1, 1, 1, 0.3), 4 if paint == chosen_paint else 2, 10)
+		swatch.name = "Paint_%d" % paint
+		swatch.tooltip_text = "%s · %s" % [Data.PAINTS[paint], "unlocked" if open else Data.PAINT_HINTS[paint]]
+		swatch.mouse_filter = Control.MOUSE_FILTER_STOP
+		if not open: _label(swatch, "?", Rect2(0, 2, 70, 44), 26, CREAM, true)
+		swatch.gui_input.connect(func(event: InputEvent):
+			if open and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_preference("paint", paint)
+				_show_garage())
+	var paint_name := int(preferences.get("paint", 0))
+	_label(_stage, "%s — %s" % [Data.PAINTS[paint_name], Data.PAINT_HINTS[paint_name]] if paint_name > 0 else "Earn paints: win a cup, open every cup, master time trial.", Rect2(800,688,560,32),18,Color("b8c8bd"))
 	_button(_stage,"←",Rect2(116,461,58,67),func():
 		selected_character=posmod(selected_character-1,8)
 		_show_garage())

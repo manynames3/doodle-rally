@@ -29,6 +29,12 @@ var _blink_clock: float = 2.6
 var _eyes: Array[Node3D] = []
 
 
+## Earned paint job for the body panels; alpha 0 keeps the racer's own colour.
+var paint_override := Color(0, 0, 0, 0)
+
+func _paint() -> Color:
+	return paint_override if paint_override.a > 0 else PALETTE[character_index]
+
 func build(index: int, selected_mode: String = "cats") -> void:
 	for child: Node in get_children():
 		remove_child(child)
@@ -109,14 +115,14 @@ func _build_kart() -> void:
 	if mode == "minecraft":
 		_build_classic_kart()
 		return
-	var paint: StandardMaterial3D = _material(PALETTE[character_index], 0.28, 0.23)
+	var paint: StandardMaterial3D = _material(_paint(), 0.28, 0.23)
 	paint.clearcoat_enabled = true
 	paint.clearcoat = 0.48
 	paint.clearcoat_roughness = 0.23
-	var paint_light: StandardMaterial3D = _material(PALETTE[character_index].lightened(0.065), 0.27, 0.22)
+	var paint_light: StandardMaterial3D = _material(_paint().lightened(0.065), 0.27, 0.22)
 	paint_light.clearcoat_enabled = true
 	paint_light.clearcoat = 0.42
-	var paint_dark: StandardMaterial3D = _material(PALETTE[character_index].darkened(0.38), 0.38, 0.18)
+	var paint_dark: StandardMaterial3D = _material(_paint().darkened(0.38), 0.38, 0.18)
 	var rubber: StandardMaterial3D = _material(Color("20242b"), 0.91)
 	var graphite: StandardMaterial3D = _material(Color("363a40"), 0.50, 0.34)
 	var chrome: StandardMaterial3D = _material(Color("a4b6bd"), 0.30, 0.75)
@@ -187,9 +193,9 @@ func _build_kart() -> void:
 
 
 func _build_classic_kart() -> void:
-	var paint: StandardMaterial3D = _material(PALETTE[character_index], 0.26, 0.42)
-	var paint_light: StandardMaterial3D = _material(PALETTE[character_index].lightened(0.18), 0.22, 0.35)
-	var paint_dark: StandardMaterial3D = _material(PALETTE[character_index].darkened(0.43), 0.3, 0.3)
+	var paint: StandardMaterial3D = _material(_paint(), 0.26, 0.42)
+	var paint_light: StandardMaterial3D = _material(_paint().lightened(0.18), 0.22, 0.35)
+	var paint_dark: StandardMaterial3D = _material(_paint().darkened(0.43), 0.3, 0.3)
 	var rubber: StandardMaterial3D = _material(Color("222733"), 0.88)
 	var graphite: StandardMaterial3D = _material(Color("303743"), 0.43, 0.48)
 	var chrome: StandardMaterial3D = _material(Color("b8cedb"), 0.21, 0.85)

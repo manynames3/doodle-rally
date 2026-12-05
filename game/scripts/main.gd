@@ -258,6 +258,7 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 	sim.setup(world, character, int(preferences.values.difficulty), racer_mode, menu.second_character if players == 2 else -1, 0 if trial else 7)
 	for r in sim.racers:
 		var kart: Node3D = load("res://scripts/kart_visual.gd").new()
+		if karts.is_empty(): kart.paint_override = Data.PAINT_COLORS[preferences.active_paint()]
 		race_root.add_child(kart)
 		kart.build(int(r.character), racer_mode)
 		if karts.size() >= players and players == 1: sound.attach_rival_engine(kart)

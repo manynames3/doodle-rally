@@ -18,6 +18,10 @@ const LAYOUT := [0, 0, 0, 1, 1, 1, 2, 2, 2, 1, 2, 1]
 const REVERSED := [false, false, false, false, false, false, false, false, false, true, true, true]
 const CUPS := ["Paw Cup", "Whisker Cup", "Tail Cup", "Zoomies Cup"]
 const TRACK_COUNT := 12
+# Earnable kart paints. Index 0 is each racer's own colour.
+const PAINTS := ["Factory", "Trophy Gold", "Neon Night", "Ghost White"]
+const PAINT_COLORS := [Color(0, 0, 0, 0), Color("e3b12a"), Color("1fd0dc"), Color("e8edf2")]
+const PAINT_HINTS := ["Your racer's own colour", "Win any cup", "Unlock the Zoomies Cup", "Set a time trial on all 12 tracks"]
 
 static func cup_tracks(cup: int) -> Array[int]:
 	return [cup * 3, cup * 3 + 1, cup * 3 + 2]
