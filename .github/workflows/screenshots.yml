@@ -23,6 +23,17 @@ jobs:
           unzip -q godot.zip -d "$RUNNER_TEMP"
           unzip -q -j templates.tpz templates/macos.zip -d "$RUNNER_TEMP"
           rm godot.zip templates.tpz
+      - name: Metal shader probe
+        # Strips one material feature at a time; Metal compile errors after a
+        # PROBE_STEP line belong to that step.
+        continue-on-error: true
+        run: |
+          GODOT="$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+          "$GODOT" --headless --path game --import > /dev/null 2>&1 || true
+          for course in 1 0 2; do
+            echo "=== course $course"
+            "$GODOT" --path game --resolution 640x400 --script res://tests/metal_probe.gd -- --course=$course 2>&1 | grep -E "PROBE_STEP|Failed to compile Metal|out of bounds" | uniq -c | head -40
+          done
       - name: Export
         run: python3 tools/export_mac.py --godot "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" --template "$RUNNER_TEMP/macos.zip"
       - name: Capture
