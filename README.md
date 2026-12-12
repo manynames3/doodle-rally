@@ -1,8 +1,10 @@
 # Doodle Rally — Cat Racers
 
-**Doodle Rally** is a 3D arcade kart racer for macOS, Windows and Linux. Pick a cat, choose one of twelve tracks, and race seven rivals through a paper craft studio, an alpine quarry, or a neon city, alone, against your own ghost, or with a friend in split-screen. The game keeps the playful hand painted feel of the supplied Cat Racers references while using a real time 3D chase camera, physics based kart contact, items, drifting, boosts, and a second blocky Block Racers roster.
+**Doodle Rally** is a Godot kart racer for macOS, Windows and Linux. Pick a cat or a Block Racer and drift through 15 tracks across five cups. Race seven rivals, chase your own ghost in a time trial or share the screen with up to four players.
 
-The current source and builds are version **1.6.0**; see the [1.6.0 notes](docs/releases/1.6.0.md). The gallery below is from 1.5.0, rendered with the game's own Forward+ renderer on a software GPU; 1.6.0 store screenshots are in [`store/screenshots/`](store/screenshots/). The original Doodle Rumble project is separate and is not modified.
+**[Download 1.6.3](https://github.com/manynames3/doodle-rally/releases/tag/v1.6.3)** · [Release notes](docs/releases/1.6.3.md) · [Controls](#controls)
+
+Sharing a keyboard? Press **Esc** or **Start** during a race. The pause screen shows each player's current bindings side by side, including any keys you changed.
 
 ## Screenshots
 
@@ -63,16 +65,25 @@ The 1.5.0 review gallery follows. The visual review gallery is in [docs/SCREENSH
 | **1.3.8 · A simpler start** | Removed duplicate Character Select and Track Select shortcuts from the title menu. Choose Cat Racers or Minecraft Racing first, then pick a racer and course in that mode's flow. |
 | **1.4.0 · A clearer start, smarter items** | Put Cat Racers and Minecraft Racing first, followed by Garage and Options. Added Purrquake, the forward-spreading Feather Fan, Treat Trail's AI-baiting sniff trap, and the timing-based Pawfect Parry for more tactical choices and counterplay. |
 | **1.4.1 · A livelier soundscape** | Replaced the shared music recipe with three course-specific 64-bar arrangements, rebuilt race cues with distinct synthesized timbres, added a responsive layered kart engine, crossfaded course changes, and separated the sound-effects slider from music volume. |
-| **1.6.0 · Content and couch** | A seaside theme and twelve new tracks (15 in all) in five cups with podium unlocks, split-screen for up to four players, time trial with ghost replays, key rebinding, PlayStation and Switch button labels, a menu theme and final-lap tempo lift, a wheel-strobe fix, and a Steam store kit. |
 | **1.5.0 · Cup and a cleaner race view** | Added a three-race cup with points and a champion screen. Removed the fur strands that rendered as speckle, added a soft fur sheen, renamed the blocky mode to Block Racers with original drivers, cut scene triangles by 43 to 57 percent, restored Desktop Dojo's graph paper as a texture, shrank dust, and automated tests and Mac builds. |
+| **1.6.0 · Content and couch** | A seaside theme and twelve new tracks (15 in all) in five cups with podium unlocks, split-screen for up to four players, time trial with ghost replays, key rebinding, PlayStation and Switch button labels, a menu theme and final-lap tempo lift, a wheel-strobe fix, and a Steam store kit. |
+| [1.6.1](docs/releases/1.6.1.md) | New music and recorded impact sounds. |
+| [1.6.2](docs/releases/1.6.2.md) | Updates to the menu, track selection and finish screen. |
+| [1.6.3](docs/releases/1.6.3.md) | A pause-screen controls table that follows your current bindings. |
 
 Each release keeps earlier screenshots and verification evidence in the versioned folders under [`screenshots/`](screenshots/) and [`docs/test-results/`](docs/test-results/). The current build record is [BUILD_STATUS.md](BUILD_STATUS.md); release notes are in [`docs/releases/`](docs/releases/).
 
-## Play the Mac build
+## Play a desktop build
 
-**Download:** get the latest Mac, Windows or Linux build from the [Releases page](https://github.com/manynames3/doodle-rally/releases/latest). Releases are built automatically when a version tag is pushed. On Windows, unzip and run `DoodleRally.exe`; on Linux, unpack the archive and run `DoodleRally.x86_64`. Both need a Direct3D 12 or Vulkan capable graphics card. See [docs/RELEASING.md](docs/RELEASING.md) for the release and notarization steps.
+Choose the archive for your computer from the [1.6.3 release](https://github.com/manynames3/doodle-rally/releases/tag/v1.6.3). You can play without installing Godot.
 
-Unzip **Doodle_Rally_1.6.0_Mac.zip** and open **Doodle Rally 1.6.0.app**, or open the app inside `builds/Doodle Rally 1.6.0.app`. Godot is not required to play. The bundle contains Apple Silicon and Intel executables. It is signed locally and is not Apple notarized, so macOS may ask you to choose **Open Anyway** in **System Settings → Privacy & Security** when the ZIP came from another Mac.
+| Platform | Download | Start |
+| --- | --- | --- |
+| macOS | `Doodle_Rally_1.6.3_Mac.zip` | Unzip and open the Doodle Rally app. The universal bundle supports Apple silicon and Intel. |
+| Windows | `Doodle_Rally_1.6.3_Windows.zip` | Extract the folder and run `DoodleRally.exe`. |
+| Linux | `Doodle_Rally_1.6.3_Linux.tar.gz` | Unpack the archive and run `DoodleRally.x86_64`. |
+
+Windows and Linux require a Direct3D 12 or Vulkan capable graphics card. The [release notes](docs/releases/1.6.3.md) list physical PC and controller checks and Mac notarization as outstanding. See [the build guide](docs/RELEASING.md) for packaging details.
 
 The title menu orders its choices as **Cat Racers**, **Block Racers**, **Garage**, and **Options**. Each mode opens its racer selection, followed by course selection and **Easy**, **Medium**, or **Hard** difficulty. Garage is a secondary animated racer showroom with stats and a shortcut to course choice; the mode flows remain the full racer-selection route. Easy keeps the previous default rival pace; Medium and Hard raise the competition. The BenJam Games logo appears briefly when the app launches and can be skipped with any key, click, or controller button.
 
@@ -80,7 +91,7 @@ The title menu orders its choices as **Cat Racers**, **Block Racers**, **Garage*
 
 - Eight distinct cats: **Zizi** (the tuxedo hero with a white chin, chest, and paws), Luna, Milo, Biscuit, **Mochi**, Pumpkin, **Mak-Doong** (the calico with a golden halo), and Nori. Zizi and Mak-Doong sit together in the middle of Character Select. Their names, colors, patterns, portraits, rear views, Garage previews, standings, and results stay consistent.
 - Eight blocky Block Racers drivers: Cubby, Pixel, Mossy, Shade, Grumble, Rattle, Oink, and Barter. Their block geometry and pixel faces are original procedural game assets.
-- Fifteen tracks on four scenery themes (desk, alpine quarry, neon city, seaside), each with three road layouts, plus reversed runs. Block Racers swaps in block scenery and drivers on every track.
+- Fifteen tracks across the desk, alpine quarry, neon city and seaside settings, with reversed runs. Block Racers swaps in block scenery and drivers on every track.
 - Five three-race **Cups**: Paw, Whisker, Tail, Zoomies and Seaside. Points for every finishing place, a points table between races and a champion screen. A podium in one cup unlocks the next; Track Select shows each road's map, your best finish and cup trophies.
 - **Split-screen for up to four players** (Players on Character Select): two stacked views or a 2×2 grid, each with its own camera and HUD. Players one and two can share the keyboard (WASD and arrows); players three and four need a controller each.
 - **Time trial** from Track Select: a solo run with no rivals or items. Your best run is saved and raced as a translucent ghost, with a live ahead/behind gap.
