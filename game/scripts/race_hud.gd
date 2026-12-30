@@ -32,6 +32,7 @@ var _scale := 1.0
 ## Time trial: seconds behind (+) or ahead (-) of the ghost; NAN with no ghost.
 var ghost_delta := NAN
 var skill_earned := false
+var touch: Control
 
 func _ready() -> void:
 	for i in range(8):
@@ -54,6 +55,11 @@ func _ready() -> void:
 	pause_button.position = Vector2(684, 17)
 	pause_button.size = Vector2(50, 40)
 	pause_button.pressed.connect(func(): pause_requested.emit())
+	if touch:
+		add_child(touch)
+		pause_button.size = Vector2(106, 90)
+		pause_button.add_theme_font_size_override("font_size", 36)
+		pause_button.tooltip_text = "Pause"
 	add_child(pause_button)
 	resized.connect(_layout_pause)
 	_layout_pause()
@@ -61,7 +67,12 @@ func _ready() -> void:
 func _layout_pause() -> void:
 	if pause_button:
 		pause_button.visible = not compact
-		pause_button.position = Vector2(size.x * 0.5 - 25, 14)
+		if touch:
+			# Keep the controls inside both landscape safe areas after rotation.
+			var pad := clampf((get_viewport_rect().size.x - 1440) * .5, 0, 142)
+			offset_left = pad
+			offset_right = -pad
+		pause_button.position = Vector2((size.x - pause_button.size.x) * .5, 20 if touch else 14)
 
 # Set by the game during a cup, e.g. "  ·  CUP 2/3"; empty for single races.
 var cup_tag := ""
@@ -142,8 +153,22 @@ func _draw() -> void:
 		_center_race_text(Vector2(720, 362), "%s   ·   %s" % [Data.ordinal(rank).to_upper(), Data.time_string(player.finish_time)], 46, GOLD, 0)
 		_center_race_text(Vector2(720, 396), "WAITING FOR THE OTHER RACERS", 21, PAPER, 0)
 		return
-	if not trial: _item_slot(player)
-	_dash(player)
+	if touch:
+		draw_set_transform(Vector2.ZERO)
+		if touch.visible and not trial:
+			var at: Vector2 = touch.buttons.item
+			draw_circle(at, 72, GLASS)
+			draw_arc(at, 72, 0, TAU, 64, GOLD, 4, true)
+			_draw_item(at, str(player.item))
+			_center_race_text(at + Vector2(0, 61), "ITEM", 23, PAPER, 0)
+			if player.shield > 0:
+				_center_race_text(at - Vector2(0, 88), "SHIELD  %.0fs" % ceilf(player.shield), 25, ICE, 2)
+		_panel(Rect2(size.x / 2 - 95, size.y - 100, 190, 58), GLASS, 14)
+		_center_race_text(Vector2(size.x / 2, size.y - 59), "%d km/h" % int(player.speed * 3.6), 36, GOLD if player.turbo > 0 else PAPER, 0)
+		draw_set_transform(Vector2(size.x / 2 - 1267, size.y - 827))
+	else:
+		if not trial: _item_slot(player)
+		_dash(player)
 	if bool(player.drifting):
 		var color := GOLD if float(player.drift) >= 1.6 else ICE
 		_stripe(Rect2(1124, 653, 289, 47), GLASS)
@@ -166,14 +191,14 @@ func _draw() -> void:
 		_center_text(Vector2(720, 200), announcement, 41, Color("ffdf68"), 4)
 	_anchor(0.5, 1)
 	if compact: return
-	if float(sim.race_time) < 14:
+	if not touch and float(sim.race_time) < 14:
 		_panel(Rect2(380, 837, 501, 41), Color(0.02, .03, .05, .62), 11)
 		var prompt := "%s  Gas   •   Stick  Steer   •   %s  Drift" % [_pad(2), _pad(3)] if using_controller else "%s  Gas    %s %s  Steer    %s  Drift" % [_key_name("r_gas"), _key_name("r_left"), _key_name("r_right"), _key_name("r_drift")]
 		_center_text(Vector2(630, 865), prompt, 18, Color("fff4d9"), 1)
 	_anchor(0, 0)
 	var course_name := str(Data.COURSES[course]).to_upper() + cup_tag
 	var label_width := RACE_FONT.get_string_size(course_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 32
-	var label_y := 151 if trial else 421
+	var label_y := 151 if trial else (132 if touch else 421)
 	_stripe(Rect2(24, label_y, label_width, 31), INK, 6)
 	_race_text(Vector2(39, label_y + 23), course_name, 20, GOLD, 0)
 	if trial:
@@ -187,8 +212,8 @@ func _draw() -> void:
 		var count: int = player.skills[goal[0]]
 		var done := count >= int(goal[1])
 		var status := "%s    %d / %d" % [str(Data.SKILLS[goal[0]]).to_upper(), count, goal[1]]
-		_stripe(Rect2(24, 459, 207, 32), GOLD if done else GLASS, 6)
-		_race_text(Vector2(39, 482), "GOAL COMPLETE" if done else status, 19, INK if done else PAPER, 0)
+		_stripe(Rect2(24, label_y + 38, 207, 32), GOLD if done else GLASS, 6)
+		_race_text(Vector2(39, label_y + 61), "GOAL COMPLETE" if done else status, 19, INK if done else PAPER, 0)
 
 const INK := Color("10152b")
 const GLASS := Color("10152bea")
@@ -225,7 +250,7 @@ func _standings(rank: int, order: Array[int], trial: bool) -> void:
 			_race_text(Vector2(177, 121), "VS GHOST", 20, PAPER, 0)
 		return
 	var accent: Color = [GOLD, Color("77d5ff"), Color("81f1a2"), Color("dcb0ff")][player_index]
-	var height := 92 if compact else 107 + 35 * order.size()
+	var height := 92 if compact or touch else 107 + 35 * order.size()
 	_panel(Rect2(28, 25, 190, height), GLASS, 16)
 	_stripe(Rect2(20, 22, 100, 92), INK, 17)
 	_stripe(Rect2(23, 19, 94, 89), accent, 17)
@@ -233,7 +258,7 @@ func _standings(rank: int, order: Array[int], trial: bool) -> void:
 	_race_text(Vector2(117, 57), "P%d" % (player_index + 1) if compact else "POSITION", 28 if compact else 20, accent, 0)
 	_race_text(Vector2(113, 98), "/ %d" % order.size(), 42, PAPER, 0)
 	_checks(Vector2(172, 74), 7, Color("7585a8"))
-	if compact: return
+	if compact or touch: return
 	for j in order.size():
 		var id := order[j]
 		var ch := int(sim.racers[id].character)

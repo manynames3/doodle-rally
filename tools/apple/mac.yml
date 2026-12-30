@@ -1,0 +1,48 @@
+name: DoodleRally
+options:
+  deploymentTarget:
+    macOS: "13.0"
+targets:
+  DoodleRally:
+    type: application
+    platform: macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: games.doodlerally.catracers
+        PRODUCT_NAME: DoodleRally
+        MARKETING_VERSION: 1.7.0
+        CURRENT_PROJECT_VERSION: 19
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ENABLE_RESOURCE_ACCESS_USB: NO
+        CODE_SIGN_ENTITLEMENTS: Sandbox.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Game.plist
+        ENABLE_DEBUG_DYLIB: NO
+        DEBUG_INFORMATION_FORMAT: dwarf
+        COPY_PHASE_STRIP: NO
+        STRIP_INSTALLED_PRODUCT: NO
+    postBuildScripts:
+      - name: Copy verified Godot export
+        basedOnDependencyAnalysis: false
+        script: |
+          set -eu
+          src="$RALLY_BUNDLE/Contents"
+          mkdir -p "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          bin="$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
+          cp "$src/MacOS/Doodle Rally — Cat Racers" "$bin"
+          chmod +x "$bin"
+          codesign --remove-signature "$bin"
+          dest="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          cp "$src/Resources/Doodle Rally — Cat Racers.pck" "$dest/DoodleRally.pck"
+          cp "$src/Resources/icon.icns" "$src/Resources/PrivacyInfo.xcprivacy" "$dest"
+          ditto "$src/Resources/Licenses" "$dest/Licenses"
+schemes:
+  DoodleRally:
+    build:
+      targets:
+        DoodleRally: all
+    archive:
+      config: Release

@@ -2,6 +2,7 @@ extends Node
 const Sim = preload("res://scripts/race_sim.gd")
 const RaceLighting = preload("res://scripts/race_lighting.gd")
 const CourseStars = preload("res://scripts/course_stars.gd")
+const TouchDrive = preload("res://scripts/touch_drive.gd")
 const Hud = preload("res://scripts/race_hud.gd")
 const Objects = preload("res://scripts/race_objects.gd")
 const Prefs = preload("res://scripts/preferences.gd")
@@ -75,6 +76,7 @@ func _ready() -> void:
 	get_window().title = "Doodle Rally — Cat Racers · 1.7.0"
 	_qa = "--qa" in OS.get_cmdline_user_args()
 	preferences.enabled = not _qa
+	if TouchDrive.enabled(): preferences.values.auto_accelerate = true
 	preferences.load_data()
 	_setup_input()
 	Input.joy_connection_changed.connect(_controller_changed)
@@ -289,6 +291,10 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 		camera.make_current()
 		cameras = [camera]
 		hud = Hud.new()
+		if TouchDrive.enabled():
+			hud.touch = TouchDrive.new()
+			hud.touch.automatic = bool(preferences.values.auto_accelerate)
+			hud.touch.trial = trial
 		ui_layer.add_child(hud)
 		huds = [hud]
 	_update_karts(0)
@@ -477,7 +483,10 @@ func _physics_process(dt: float) -> void:
 		if countdown <= 0: state = "racing"
 	elif state == "racing":
 		countdown = maxf(-2, countdown - dt)
-		if players == 1: sim.tick(dt, _controls())
+		if players == 1:
+			var controls := _controls()
+			if hud.touch: hud.touch.apply(controls)
+			sim.tick(dt, controls)
 		else:
 			var others: Array = []
 			for p in range(1, players): others.append(_controls_for(p))
@@ -601,7 +610,7 @@ func _controls_for(player: int) -> Dictionary:
 	return {"steer": steer, "throttle": throttle, "brake": brake, "drift": drift, "boost": pressed.boost, "item": pressed.item, "reset": pressed.reset}
 
 func _looking_back(player: int) -> bool:
-	if players == 1: return Input.is_action_pressed("r_look")
+	if players == 1: return Input.is_action_pressed("r_look") or (hud.touch != null and hud.touch.held("look"))
 	var pad := _pad_for(player)
 	return (player < 2 and Input.is_action_pressed("p%d_look" % (player + 1))) or (pad >= 0 and Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_STICK))
 
@@ -712,6 +721,9 @@ func _pause(reason: String = "") -> void:
 	if state not in ["racing", "countdown"]: return
 	previous_state = state
 	state = "paused"
+	if hud.touch:
+		hud.touch.hide()
+		hud.touch.clear()
 	world.set_animations_enabled(false)
 	sound.update_engine(0, true, true)
 	sound.stop_rivals()
@@ -724,7 +736,10 @@ func _pause(reason: String = "") -> void:
 	_add_button(box, "Restart race", func(): _start_race(character, course))
 	_add_button(box, "Choose track", _back_to_tracks)
 	_add_button(box, "Intro menu", _back_to_title)
-	_add_controls_table(box)
+	if hud.touch:
+		_add_label(box, "Hold the arrows to steer. Hold DRIFT through a turn, then release.\nTap BOOST or ITEM. Hold LOOK to check behind you.", 25, Color("fff4d8"))
+	else:
+		_add_controls_table(box)
 
 ## Every action against every player's keys (live bindings) and the controller.
 func _add_controls_table(box: VBoxContainer) -> void:
@@ -763,6 +778,7 @@ func _resume() -> void:
 	if state != "paused": return
 	_clear_overlay()
 	state = previous_state
+	if hud.touch: hud.touch.show()
 	world.set_animations_enabled(not bool(preferences.values.reduced_motion))
 	sound.update_engine(float(sim.racers[0].speed), true, false)
 	if hud: hud.pause_button.release_focus()
@@ -830,6 +846,7 @@ func _show_trial_results(prior: PackedStringArray, old_stars: int) -> void:
 
 func _show_results() -> void:
 	state = "results"
+	if hud.touch: hud.touch.hide()
 	for i in karts.size():
 		karts[i].finish_place = sim.player_place(i)
 	sound.update_engine(0, false)

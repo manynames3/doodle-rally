@@ -28,3 +28,34 @@ Add these repository secrets under Settings → Secrets and variables → Action
 - Play at least one cup on a physical Mac.
 - Run `python3 tools/test_release.py` against the exported app for the native Metal cases and captures.
 - Review the repository `LICENSE` and the bundled third-party notices in `docs/licenses/`.
+
+## Apple TestFlight
+
+The Mac and universal iPhone/iPad targets share `games.doodlerally.catracers`. GitHub's ad hoc Mac ZIP stays separate from the sandboxed Mac TestFlight archive. The desktop tag workflow does not upload to Apple.
+
+Use Xcode, XcodeGen, FFmpeg and Godot 4.7.2 with its macOS and iOS templates. Set `DEVELOPMENT_TEAM` to the authorized Apple team ID and `GODOT` to the editor executable. Sign in to the team in Xcode. The Mac target uses the verified desktop export from `tools/export_mac.py`.
+
+```sh
+python3 tools/apple/prepare.py mac
+python3 tools/apple/prepare.py ios
+"$GODOT" --headless --path game --script res://tests/test_touch.gd -- --qa --qa-touch
+export RALLY_BUNDLE="$PWD/builds/Doodle Rally 1.7.0.app"
+cd builds/apple
+xcodebuild -project DoodleRally.xcodeproj -scheme DoodleRally -configuration Release \
+  -destination 'generic/platform=macOS' -archivePath "$PWD/RallyClub-Mac.xcarchive" \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" RALLY_BUNDLE="$RALLY_BUNDLE" archive
+xcodebuild -project ios/DoodleRally.xcodeproj -scheme DoodleRally -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath "$PWD/RallyClub-iOS.xcarchive" \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM" \
+  CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" archive
+```
+
+Confirm the release version, build number and App Store Connect record for both platforms before uploading. Use `export.plist` for local distribution checks. Use `upload.plist` for an authorized upload, once per platform. The following example exports locally.
+
+```sh
+platform=iOS
+xcodebuild -exportArchive -archivePath "$PWD/RallyClub-$platform.xcarchive" \
+  -exportPath "$PWD/$platform-distribution" -exportOptionsPlist export.plist -allowProvisioningUpdates
+```
+
+Verify processing and tester availability in App Store Connect. Keep team-specific files, profiles, credentials, archives and signed packages out of Git.

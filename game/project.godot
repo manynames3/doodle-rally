@@ -19,6 +19,7 @@ window/size/min_width=960
 window/size/min_height=600
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation.ios=4
 
 [rendering]
 renderer/rendering_method="forward_plus"

@@ -30,6 +30,7 @@ var selected_course := 1
 ## Split-screen: up to 4 humans. Player two picks `second_character`; players
 ## three and four get the next free racers (see other_characters).
 var players := 1
+var touch := preload("res://scripts/touch_drive.gd").enabled()
 var second_character := 1
 var screen := ""
 var preferences := {"master_volume": 0.8, "music_volume": 0.65, "effects_volume": 0.8, "reduced_motion": false, "auto_accelerate": false, "difficulty": 2, "graphics_quality": 0, "key_bindings": {}, "paint": 0}
@@ -241,8 +242,8 @@ func _header(title: String, subtitle: String) -> void:
 	if screen != "tracks": _paw(_stage, Rect2(1192,81,58,58), Color(1,0.98,0.91,0.6))
 
 func _footer(back_callback: Callable, continue_callback: Callable = Callable(), continue_text: String = "LET'S RACE!") -> Label:
-	_button(_stage, "B / Esc   Back", Rect2(37,810,218,56), back_callback)
-	var hint := _label(_stage, "←  →  Choose     •     A / Enter  Select", Rect2(280,816,720,47), 22, CREAM, true)
+	_button(_stage, "Back" if touch else "B / Esc   Back", Rect2(37,810,218,56), back_callback)
+	var hint := _label(_stage, "Tap the arrows to switch drivers" if touch else "←  →  Choose     •     A / Enter  Select", Rect2(280,816,720,47), 22, CREAM, true)
 	if continue_callback.is_valid():
 		_button(_stage, continue_text + "   →", Rect2(1085,797,317,73), continue_callback, true)
 	return hint
@@ -325,8 +326,8 @@ func show_title() -> void:
 	_label(_stage,"Ready, Set, Meow!",Rect2(59,778,433,55),32,CREAM)
 	_paw(_stage,Rect2(368,787,40,40),CREAM)
 	_button(_stage,"How to play",Rect2(47,843,202,42),_show_controls)
-	_button(_stage,"Quit",Rect2(268,843,110,42),func(): quit_requested.emit())
-	_label(_stage,"A / Enter   Select",Rect2(489,841,420,46),28,CREAM,true)
+	if not touch: _button(_stage,"Quit",Rect2(268,843,110,42),func(): quit_requested.emit())
+	if not touch: _label(_stage,"A / Enter   Select",Rect2(489,841,420,46),28,CREAM,true)
 	_panel(_stage,Rect2(1113,783,278,91),Color("f3dba7"),Color("c59c61"),2,4)
 	_label(_stage,"Small cats.\nBig adventures. Together.",Rect2(1126,788,252,78),20,Color("40362b"),true)
 	_focus_when_ready.call_deferred(start)
@@ -381,10 +382,11 @@ func show_characters() -> void:
 	var hint := _footer(show_title,show_tracks,"CHOOSE TRACK")
 	hint.position = Vector2(262, 816)
 	hint.size = Vector2(330, 47)
-	hint.text = "←  →  Choose  •  A  Select"
+	hint.text = "Tap your racer" if touch else "←  →  Choose  •  A  Select"
 	hint.add_theme_font_size_override("font_size", 19)
 	var players_button := _button(_stage, "PLAYERS: %d" % players, Rect2(606,810,200,56), _toggle_players)
 	players_button.name = "Players"
+	players_button.visible = not touch
 	players_button.focus_mode = Control.FOCUS_NONE
 	players_button.tooltip_text = "Two players race split-screen: WASD and arrows, or one controller each"
 	players_button.add_theme_font_size_override("font_size", 21)
@@ -511,7 +513,7 @@ func show_tracks() -> void:
 	trial_button.focus_mode = Control.FOCUS_NONE
 	trial_button.tooltip_text = "Solo run against your fastest three-lap ghost"
 	trial_button.add_theme_font_size_override("font_size", 20)
-	_label(_stage, "Q / E or LB / RB  Cup     •     ←  →  Track     •     ↑  ↓  Level     •     C / Y  Cup ×3     •     T / X  Time trial", Rect2(440, 175, 962, 24), 16, CREAM, true).name = "KeyHints"
+	_label(_stage, "Tap a cup, then choose a track and level" if touch else "Q / E or LB / RB  Cup     •     ←  →  Track     •     ↑  ↓  Level     •     C / Y  Cup ×3     •     T / X  Time trial", Rect2(440, 175, 962, 24), 16, CREAM, true).name = "KeyHints"
 	var tracks := Data.cup_tracks(cup)
 	for slot in range(3):
 		var course: int = tracks[slot]
@@ -566,7 +568,7 @@ func show_tracks() -> void:
 	_lineup=_racer_stage(Rect2(130,573,1180,224),display_roster,true)
 	_selection_label = _label(_stage,"",Rect2(126,774,1188,32),21,GOLD,true)
 	_choose_course(selected_course)
-	_button(_stage, "B / Esc   Back", Rect2(37,810,218,56), show_characters)
+	_button(_stage, "Back" if touch else "B / Esc   Back", Rect2(37,810,218,56), show_characters)
 	_label(_stage,"LEVEL",Rect2(285,819,118,43),20,CREAM,true)
 	for index in range(3):
 		var level := index + 2
@@ -736,7 +738,7 @@ func _show_garage() -> void:
 			if open and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 				_preference("paint", paint)
 				_show_garage())
-	var info: String = "Q / E or LB / RB    •    " + Data.PAINTS[chosen_paint]
+	var info: String = ("Tap a paint    •    " if touch else "Q / E or LB / RB    •    ") + Data.PAINTS[chosen_paint]
 	_label(_stage, info, Rect2(812,682,495,28), 18, CREAM)
 	var best: int = maxi(progress.star_total("cats"), progress.star_total("minecraft")) if progress else 0
 	var next := "All star paints earned"
@@ -793,7 +795,7 @@ func show_settings() -> void:
 	_toggle("auto_accelerate", "Auto-accelerate", "Keep moving while you focus on steering.", 636)
 	_toggle("reduced_motion", "Reduced motion", "Calmer camera and menu animation.", 704)
 	_button(_stage,"DONE   →",Rect2(1085,797,317,73),show_title,true)
-	_button(_stage,"B / Esc   Back",Rect2(37,810,218,56),show_title)
+	_button(_stage,"Back" if touch else "B / Esc   Back",Rect2(37,810,218,56),show_title)
 	_label(_stage,"Your settings are saved automatically.",Rect2(329,819,710,43),22,CREAM,true)
 	_focus_when_ready.call_deferred(difficulty)
 
@@ -851,6 +853,22 @@ func _show_controls() -> void:
 	_reset("controls")
 	_header("Let's go racing", "A few tricks. A whole lot of fun.")
 	_panel(_stage,Rect2(150,222,1140,546),Color(0.055,0.07,0.075,0.96),Color("bd9557"),3,18)
+	if touch:
+		var tips := [
+			["Steer", "Hold an arrow or slide your thumb between the two."],
+			["Accelerate", "Auto-accelerate is on by default. Turn it off in Options for a gas pedal."],
+			["Brake", "Hold BRAKE to slow down before a tight turn."],
+			["Drift", "Steer and hold DRIFT. Release on blue or gold for a turbo."],
+			["Boost", "Tap BOOST when you have enough charge. Follow a rival to slipstream."],
+			["Items", "Drive through a box, then tap ITEM to use your pickup."],
+			["Look back", "Hold LOOK to see the other racers behind you."],
+			["Recover", "Tap RESET to return to the middle of the track."]]
+		for i in tips.size():
+			_label(_stage, tips[i][0], Rect2(193,257 + 61*i,232,54), 27, GOLD)
+			_label(_stage, tips[i][1], Rect2(430,257 + 61*i,820,54), 22, CREAM)
+		_button(_stage,"LET'S RACE!   →",Rect2(1085,797,317,73),show_characters,true)
+		_button(_stage,"Back",Rect2(37,810,218,56),show_title)
+		return
 	_label(_stage,"THE BASICS",Rect2(194,240,400,45),30,GOLD)
 	_label(_stage,"KEYBOARD · CLICK TO CHANGE",Rect2(600,246,320,32),19,Color("a4dcef"))
 	_label(_stage,"CONTROLLER",Rect2(936,246,278,32),21,Color("a4dcef"))
@@ -866,7 +884,7 @@ func _show_controls() -> void:
 	_label(_stage,"Start / Options",Rect2(938,637,296,37),21)
 	_label(_stage,"Stay close behind a moving rival for one second to slipstream. Release a charged drift for a mini-turbo.\nHop over traps or time Pawfect Parry to reflect a hit. Pause for local multiplayer controls.",Rect2(170,682,1100,70),18,Color("cadbcf"),true)
 	_button(_stage,"LET'S RACE!   →",Rect2(1085,797,317,73),show_characters,true)
-	_button(_stage,"B / Esc   Back",Rect2(37,810,218,56),show_title)
+	_button(_stage,"Back" if touch else "B / Esc   Back",Rect2(37,810,218,56),show_title)
 	var reset_keys := _button(_stage,"Reset keys",Rect2(276,810,200,56),func(): _preference("key_bindings", {}); _show_controls())
 	reset_keys.name = "ResetKeys"
 	_label(_stage,"Need a gentler start? Try auto-accelerate in Settings.",Rect2(488,817,580,42),19,CREAM,true)
