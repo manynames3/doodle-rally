@@ -13,6 +13,7 @@ var trophies: Dictionary = {}
 var places: Dictionary = {}
 # Best time-trial time per "mode_track" key; its ghost is saved beside it.
 var trial_records: Dictionary = {}
+var skill_records: Dictionary = {}
 const GHOST_RATE := 60
 const GHOST_MAX_SAMPLES := 4 * 60 * 900
 var selected_character := 0
@@ -37,7 +38,7 @@ func load_data() -> void:
 		elif key == "graphics_quality":
 			if value is int: values[key] = clampi(value, 0, 2)
 		elif key == "paint":
-			if value is int: values[key] = clampi(value, 0, 3)
+			if value is int: values[key] = clampi(value, 0, Data.PAINTS.size() - 1)
 		elif key == "key_bindings":
 			var bindings := {}
 			if value is Dictionary:
@@ -58,6 +59,8 @@ func load_data() -> void:
 					records[key] = float(value)
 				if difficulty == 2:
 					var trial_key := "%s_%d" % [mode, course]
+					var skill: Variant = config.get_value("skills", trial_key, 0)
+					if skill is int and skill > 0: skill_records[trial_key] = skill
 					var trial: Variant = config.get_value("trial", trial_key, -1.0)
 					if (trial is float or trial is int) and is_finite(float(trial)) and float(trial) > 0: trial_records[trial_key] = float(trial)
 				var place: Variant = config.get_value("places", key, 0)
@@ -74,6 +77,7 @@ func save_data() -> bool:
 	for key in records: config.set_value("records", key, records[key])
 	for key in places: config.set_value("places", key, places[key])
 	for key in trophies: config.set_value("trophies", key, trophies[key])
+	for key in skill_records: config.set_value("skills", key, skill_records[key])
 	for key in trial_records: config.set_value("trial", key, trial_records[key])
 	config.set_value("racer", "character", selected_character)
 	config.set_value("racer", "course", selected_course)
@@ -143,10 +147,15 @@ func record_trial(course: int, seconds: float, character: int, samples: PackedFl
 	var key := "%s_%d" % [mode, course]
 	if seconds >= float(trial_records.get(key, INF)): return false
 	trial_records[key] = seconds
-	if enabled and samples.size() <= GHOST_MAX_SAMPLES:
+	if not save_data() or not enabled: return true
+	var saved := false
+	if samples.size() >= 8 and samples.size() % 4 == 0 and samples.size() <= GHOST_MAX_SAMPLES:
 		var file := FileAccess.open(_ghost_path(course, mode), FileAccess.WRITE)
-		if file: file.store_var({"character": character, "time": seconds, "samples": samples})
-	save_data()
+		if file:
+			file.store_var({"character": character, "time": seconds, "samples": samples})
+			file.flush()
+			saved = file.get_error() == OK
+	if not saved: last_error = "Time saved, but the ghost could not be saved."
 	return true
 
 ## The saved ghost run, or an empty dictionary. Every field is checked, since
@@ -157,6 +166,9 @@ func load_ghost(course: int, mode: String = "cats") -> Dictionary:
 	if file == null: return {}
 	var data: Variant = file.get_var(false)
 	if not data is Dictionary: return {}
+	# Ignore an older ghost if a faster run could not be written to disk.
+	var time: Variant = data.get("time")
+	if not (time is float or time is int) or not is_equal_approx(float(time), trial_best(course, mode)): return {}
 	var samples: Variant = data.get("samples")
 	var character: Variant = data.get("character")
 	if not samples is PackedFloat32Array or not character is int: return {}
@@ -166,8 +178,33 @@ func load_ghost(course: int, mode: String = "cats") -> Dictionary:
 func _ghost_path(course: int, mode: String) -> String:
 	return file_path.get_base_dir().path_join("ghost_%s_%d.bin" % [mode, course])
 
+func record_skill(course: int, count: int, mode: String) -> void:
+	if course < 0 or course >= TRACKS or mode not in ["cats", "minecraft"]: return
+	var key := "%s_%d" % [mode, course]
+	if count > int(skill_records.get(key, 0)):
+		skill_records[key] = count
+		save_data()
+
+# Derive two stars from existing saves, so earlier podiums and trials count.
+func stars(course: int, mode: String) -> Array[bool]:
+	var podium := false
+	for level in range(2, 5):
+		var place := best_place(course, level, mode)
+		if place >= 1 and place <= 3: podium = true
+	var time := trial_best(course, mode)
+	var count := int(skill_records.get("%s_%d" % [mode, course], 0))
+	return [podium, count >= int(Data.CHALLENGES[course][1]), time > 0 and time <= Data.TRIAL_TARGET[course]]
+
+func star_total(mode: String) -> int:
+	var total := 0
+	for track in TRACKS:
+		total += stars(track, mode).count(true)
+	return total
+
 ## Paint unlocks follow trophies and records already saved, in any mode.
 func paint_unlocked(paint: int) -> bool:
+	if Data.STAR_PAINTS.has(paint):
+		return maxi(star_total("cats"), star_total("minecraft")) >= int(Data.STAR_PAINTS[paint])
 	match paint:
 		0: return true
 		1:

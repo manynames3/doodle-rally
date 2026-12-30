@@ -140,6 +140,15 @@ void fragment() {
 		vec3 micro_normal = normalize(vec3(dx * 1.6, dy * 1.6, 1.0)) * 0.5 + 0.5;
 		NORMAL_MAP = mix(vec3(0.5, 0.5, 1.0), micro_normal, visible_detail);
 	}
+	if (coat_pattern >= 20) {
+		int cat = coat_pattern - 20;
+		if (cat == 1 || cat == 3 || cat == 5 || cat == 7) {
+			float bar = smoothstep(0.56,0.91,sin(p.z * 21.0 + p.y * 6.0 + soft));
+			fur = mix(fur,dark_color.rgb,bar*0.60*smoothstep(0.312,0.55,abs(p.x)));
+		} else if (cat == 6) {
+			fur = mix(fur,vec3(0.61,0.155,0.013),smoothstep(0.44,0.63,soft_noise(p*2.75)));
+		}
+	}
 	ALBEDO = fur * (0.84 + soft * 0.07 + grain * 0.008 + fur_value * 0.23 + (fibre - 0.5) * 0.035);
 	// Plush sheen: a soft pale edge and a little sky fill give dark coats a
 	// readable rounded form from the chase camera instead of a flat silhouette.
@@ -153,9 +162,14 @@ void fragment() {
 	float sky = clamp((INV_VIEW_MATRIX * vec4(normalize(NORMAL), 0.0)).y, 0.0, 1.0);
 	vec3 sheen = mix(fur, vec3(0.80, 0.80, 0.86), 0.42);
 	ALBEDO *= (0.86 + 0.28 * flow) * parting;
-	ALBEDO = mix(ALBEDO, sheen, edge * 0.62 * (0.65 + 0.7 * flow)) + vec3(0.050, 0.046, 0.050) * sky * (0.6 + 0.8 * flow);
+	float rim_strength = coat_pattern >= 10 ? 0.32 : 0.62;
+	ALBEDO = mix(ALBEDO, sheen, edge * rim_strength * (0.65 + 0.7 * flow)) + vec3(0.050, 0.046, 0.050) * sky * (0.6 + 0.8 * flow);
 	ROUGHNESS = 0.82 + grain * 0.12;
 	SPECULAR = 0.15;
-	RIM = 0.18;
+	if (coat_pattern >= 10) {
+		ALBEDO *= 0.69;
+		ALBEDO += vec3(0.075,0.047,0.033) * edge;
+	}
+	RIM = coat_pattern >= 10 ? 0.10 : 0.18;
 	RIM_TINT = 0.65;
 }

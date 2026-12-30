@@ -1,0 +1,7 @@
+launch-race0.log  QA_STATE racing screen=race mode=cats character=0 difficulty=2
+launch-race1.log  QA_STATE racing screen=race mode=cats character=0 difficulty=2
+launch-race12.log  QA_STATE racing screen=race mode=cats character=0 difficulty=2
+launch-race2.log  QA_STATE racing screen=race mode=cats character=0 difficulty=2
+launch-results2.log  QA_STATE results screen=results mode=cats character=0 difficulty=2
+launch-title1.log  QA_STATE menu screen=title mode=cats character=0 difficulty=2
+launch-tracks2.log  QA_STATE menu screen=tracks mode=cats character=0 difficulty=2

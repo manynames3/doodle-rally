@@ -1,5 +1,7 @@
 extends Node
 const Sim = preload("res://scripts/race_sim.gd")
+const RaceLighting = preload("res://scripts/race_lighting.gd")
+const CourseStars = preload("res://scripts/course_stars.gd")
 const Hud = preload("res://scripts/race_hud.gd")
 const Objects = preload("res://scripts/race_objects.gd")
 const Prefs = preload("res://scripts/preferences.gd")
@@ -21,6 +23,7 @@ var world: Node3D
 var camera: Camera3D
 var objects: Node3D
 var karts: Array[Node3D] = []
+var kart_lights: Array[RaceLighting] = []
 var sim: RefCounted
 var countdown := 3.0
 var character := 0
@@ -69,7 +72,7 @@ var _ghost_cursor := 0
 var startup_splash: CanvasLayer
 
 func _ready() -> void:
-	get_window().title = "Doodle Rally — Cat Racers · 1.6.3"
+	get_window().title = "Doodle Rally — Cat Racers · 1.7.0"
 	_qa = "--qa" in OS.get_cmdline_user_args()
 	preferences.enabled = not _qa
 	preferences.load_data()
@@ -262,6 +265,8 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 		race_root.add_child(kart)
 		kart.build(int(r.character), racer_mode)
 		if karts.size() >= players and players == 1: sound.attach_rival_engine(kart)
+		if world._studio_enabled() and "--legacy-art=kart" not in OS.get_cmdline_user_args():
+			kart_lights.append(RaceLighting.new(kart, Data.THEME[course], kart._paint()))
 		karts.append(kart)
 	_ghost_run.clear()
 	_ghost_cursor = 0
@@ -270,6 +275,7 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 		_ghost_kart = load("res://scripts/kart_visual.gd").new()
 		_ghost_kart.name = "Ghost"
 		race_root.add_child(_ghost_kart)
+		_ghost_kart.reduced_motion = bool(preferences.values.reduced_motion)
 		_ghost_kart.build(int(_ghost.character), racer_mode)
 		for node in _ghost_kart.find_children("*", "GeometryInstance3D", true, false):
 			(node as GeometryInstance3D).transparency = 0.6
@@ -289,7 +295,9 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 	_update_camera(1, true)
 	for h in huds:
 		h.cup_tag = "  ·  %s %d/3" % [str(Data.CUPS[cup]).to_upper(), cup_race + 1] if cup_race >= 0 else ""
-		h.configure(sim, world, course, preferences.best(course, int(preferences.values.difficulty), racer_mode) if players == 1 else -1.0)
+		var best := preferences.trial_best(course, racer_mode) if trial else preferences.best(course, int(preferences.values.difficulty), racer_mode)
+		h.configure(sim, world, course, best if players == 1 else -1.0)
+		h.skill_earned = preferences.stars(course, racer_mode)[1]
 		h.pause_requested.connect(_pause)
 		h.using_controller = controller >= 0 if players == 1 else _pad_for(int(h.player_index)) >= 0
 		h.pad_style = Hud.pad_style_for(controller if players == 1 else _pad_for(int(h.player_index)))
@@ -499,6 +507,8 @@ func _physics_process(dt: float) -> void:
 		sound.update_rivals(rival_speeds)
 
 func _process(dt: float) -> void:
+	if state == "results" and sim != null and not bool(preferences.values.reduced_motion):
+		for kart in karts: kart.celebrate(dt)
 	if state in ["racing", "countdown"]:
 		if get_window().size != _graphics_window_size:
 			_apply_race_graphics()
@@ -636,7 +646,10 @@ func _update_karts(dt: float, interpolation: float = 1.0) -> void:
 		base = base.rotated(Vector3.UP, -angle)
 		karts[i].transform = Transform3D(base, world.sample(distance, lane) + Vector3.UP * hop)
 		var drift := float(r.drift) if bool(r.drifting) else 0.0
-		karts[i].animate(dt, float(r.speed), float(r.steer), drift, float(r.turbo) > 0)
+		karts[i].reduced_motion = bool(preferences.values.reduced_motion)
+		karts[i].animate(dt, float(r.speed), float(r.steer), drift, float(r.turbo) > 0, hop)
+		if i < kart_lights.size():
+			kart_lights[i].update(r, drift, dt, karts[i].reduced_motion)
 		if is_instance_valid(objects) and i < objects.shields.size():
 			objects.shields[i].position = karts[i].global_position + Vector3.UP * 1.7
 		# Hits slow the physical kart; do not add a render-only yaw that swings
@@ -703,6 +716,10 @@ func _pause(reason: String = "") -> void:
 	sound.update_engine(0, true, true)
 	sound.stop_rivals()
 	var box := _overlay_box("TAKE A PIT STOP", "Your race is right here when you're ready." if reason.is_empty() else reason)
+	if players == 1:
+		var goal: Array = Data.CHALLENGES[course]
+		var tip: String = "Three-lap target   " + Data.target_label(course) if trial else Data.SKILL_TIPS[goal[0]]
+		_add_label(box, tip, 18, Color("75e4ee"))
 	_add_button(box, "Resume race", _resume, true)
 	_add_button(box, "Restart race", func(): _start_race(character, course))
 	_add_button(box, "Choose track", _back_to_tracks)
@@ -750,15 +767,61 @@ func _resume() -> void:
 	sound.update_engine(float(sim.racers[0].speed), true, false)
 	if hud: hud.pause_button.release_focus()
 
-func _show_trial_results() -> void:
+# Take the snapshot before updating the save. A single podium can open
+# several cups and award a paint at the same time.
+func _rewards() -> PackedStringArray:
+	var rewards := PackedStringArray()
+	for index in Data.CUPS.size():
+		if preferences.cup_unlocked(index, racer_mode): rewards.append(Data.CUPS[index])
+	for index in range(1, Data.PAINTS.size()):
+		if preferences.paint_unlocked(index): rewards.append(Data.PAINTS[index])
+	return rewards
+
+func _race_report(box: VBoxContainer, prior: PackedStringArray, old_stars: int) -> void:
+	var rewards := PackedStringArray()
+	for reward in _rewards():
+		if reward not in prior: rewards.append(reward)
+	if players == 1:
+		var earned := preferences.stars(course, racer_mode)
+		var stars := CourseStars.new(course, earned, true)
+		stars.name = "CourseStars"
+		box.add_child(stars)
+		var total := preferences.star_total(racer_mode)
+		var summary := "TRACK STARS    %d / 45" % total
+		if total > old_stars: summary += "    (+%d)" % (total - old_stars)
+		if trial:
+			var gap := float(sim.racers[0].finish_time) - float(Data.TRIAL_TARGET[course])
+			summary += "      •      %.2f s %s target" % [absf(gap), "over" if gap > 0 else "under"]
+		else:
+			var goal: Array = Data.CHALLENGES[course]
+			var achieved: int = sim.racers[0].skills[goal[0]]
+			summary += "      •      %d / %s this race" % [achieved, Data.skill_label(course)]
+		_add_label(box, summary, 20, Color("95dbff"))
+	if not rewards.is_empty():
+		var unlocked := _add_label(box, "UNLOCKED     " + "   •   ".join(rewards), 23, Color("7fe8a0"))
+		unlocked.name = "Unlocked"
+		unlocked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if not preferences.last_error.is_empty():
+		_add_label(box, preferences.last_error, 18, Color("ffa493"))
+
+func _show_trial_results(prior: PackedStringArray, old_stars: int) -> void:
 	var r: Dictionary = sim.racers[0]
 	var seconds := float(r.finish_time)
 	var previous := preferences.trial_best(course, racer_mode)
 	var record := preferences.record_trial(course, seconds, character, _ghost_run, racer_mode)
 	var box := _overlay_box("NEW TRIAL RECORD!" if record else "TIME TRIAL", "%s  ·  %s" % [Data.COURSES[course], Data.time_string(seconds)], 660)
-	_add_label(box, "Best lap  %s" % Data.time_string(float(r.best_lap)), 24, Color("efe6cf"))
+	var laps := HBoxContainer.new()
+	laps.alignment = BoxContainer.ALIGNMENT_CENTER
+	laps.add_theme_constant_override("separation", 20)
+	box.add_child(laps)
+	for i in r.splits.size():
+		var time: float = r.splits[i]
+		var best := is_equal_approx(time, float(r.best_lap))
+		_add_label(laps, "LAP %d%s\n%s" % [i + 1, "  ·  BEST" if best else "", Data.time_string(time)], 25, Color("ffdc64") if best else Color("efe6cf"))
+	_race_report(box, prior, old_stars)
 	if record:
-		_add_label(box, "Ghost saved. Race it next time." if previous < 0 else "%.2f s faster. Your new ghost is saved." % (previous - seconds), 22, Color("7fe8a0"))
+		if preferences.last_error.is_empty():
+			_add_label(box, "Ghost saved. Race it next time." if previous < 0 else "%.2f s faster. Your new ghost is saved." % (previous - seconds), 22, Color("7fe8a0"))
 	else:
 		_add_label(box, "Record  %s   ·   %.2f s off the pace" % [Data.time_string(previous), seconds - previous], 22, Color("ffdc64"))
 	_add_button(box, "Try again", func(): _start_race(character, course), true)
@@ -767,27 +830,34 @@ func _show_trial_results() -> void:
 
 func _show_results() -> void:
 	state = "results"
+	for i in karts.size():
+		karts[i].finish_place = sim.player_place(i)
 	sound.update_engine(0, false)
 	sound.stop_rivals()
+	var prior := _rewards()
+	var old_stars := preferences.star_total(racer_mode)
 	if trial:
-		_show_trial_results()
+		_show_trial_results(prior, old_stars)
 		return
 	var seconds := float(sim.racers[0].finish_time)
 	var difficulty := int(preferences.values.difficulty)
 	var rank: int = sim.player_place()
 	# Records and medals are single-player; split-screen races are for fun.
 	var record: bool = players == 1 and preferences.record(course, difficulty, seconds, racer_mode)
-	if players == 1: preferences.record_place(course, difficulty, rank, racer_mode)
+	if players == 1:
+		preferences.record_place(course, difficulty, rank, racer_mode)
+		var skill: String = Data.CHALLENGES[course][0]
+		preferences.record_skill(course, int(sim.racers[0].skills[skill]), racer_mode)
 	var title_text := "PAWS ON THE PODIUM!" if rank <= 3 else "WHAT A RIDE!"
 	if racer_mode == "minecraft": title_text = "A BLOCKBUSTER FINISH!" if rank <= 3 else "NICE RACING, BUILDER!"
+	var subtitle := "%s  ·  %s  ·  %s" % [Data.COURSES[course], Data.ordinal(rank).to_upper(), Data.time_string(seconds)]
 	if players >= 2:
 		var winner := 0
 		for h in range(1, players):
 			if sim.player_place(h) < sim.player_place(winner): winner = h
 		title_text = "PLAYER %d TAKES IT!" % (winner + 1)
-	var subtitle := "%s  ·  %s  ·  %s" % [Data.COURSES[course], Data.ordinal(rank).to_upper(), Data.time_string(seconds)]
+		subtitle = "%s  ·  P%d  ·  %s  ·  %s" % [Data.COURSES[course], winner + 1, Data.ordinal(sim.player_place(winner)).to_upper(), Data.time_string(sim.racers[winner].finish_time)]
 	var in_cup := cup_race >= 0
-	var unlocked_text := ""
 	var cup_done := in_cup and cup_race >= 2
 	if in_cup:
 		for i in range(8):
@@ -798,35 +868,39 @@ func _show_results() -> void:
 		subtitle = "%s RACE %d OF 3  ·  %s" % [str(Data.CUPS[cup]).to_upper(), cup_race + 1, subtitle]
 		if cup_done:
 			title_text = "CUP CHAMPION!" if cup_place == 1 else "CUP COMPLETE · %s PLACE" % Data.ordinal(cup_place).to_upper()
-			var was_open: bool = cup + 1 < Data.CUPS.size() and preferences.cup_unlocked(cup + 1, racer_mode)
 			preferences.record_trophy(cup, difficulty, cup_place, racer_mode)
-			if cup + 1 < Data.CUPS.size() and not was_open and preferences.cup_unlocked(cup + 1, racer_mode):
-				unlocked_text = "%s UNLOCKED!" % str(Data.CUPS[cup + 1]).to_upper()
-	var box := _overlay_box(title_text, subtitle, 760)
-	if record: _add_label(box, "NEW PERSONAL BEST", 28, Color("ffdc64"))
-	if not unlocked_text.is_empty(): _add_label(box, unlocked_text, 28, Color("7fe8a0"))
+	if record: subtitle += "    •    PERSONAL BEST"
+	var box := _overlay_box(title_text, subtitle, 800)
+	_race_report(box, prior, old_stars)
 	_results_podium(box)
 	if in_cup:
 		var table: Array = _cup_standings()
 		var lines: PackedStringArray = []
-		for i in range(mini(4, table.size())):
+		for i in table.size():
 			var who: int = table[i]
 			var who_name: String = Data.BLOCK_NAMES[who] if racer_mode == "minecraft" else Data.NAMES[who]
 			var tag := ""
 			for h in range(int(sim.humans)):
 				if who == int(sim.racers[h].character): tag = "You · " if players == 1 else "P%d · " % (h + 1)
 			lines.append("%d. %s%s  %d" % [i + 1, tag, who_name, int(cup_points[who])])
-		var your_place: int = table.find(character)
-		if your_place >= 4 and players == 1: lines.append("%d. You  %d" % [your_place + 1, int(cup_points[character])])
-		_add_label(box, ("FINAL CUP POINTS    " if cup_done else "CUP POINTS    ") + "    ".join(lines), 20, Color("ffdc64"))
+		var score := _add_label(box, "FINAL CUP POINTS" if cup_done else "CUP POINTS", 19, Color("ffdc64"))
+		score.name = "CupPoints"
+		var grid := GridContainer.new()
+		grid.columns = 4
+		box.add_child(grid)
+		for line in lines:
+			var cell := _add_label(grid, line, 18, Color("ffdc64") if "·" in line else Color("e2e6f3"))
+			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if cup_done:
 			_add_button(box, "Race this cup again", func(): _start_cup(character, cup), true)
 		else:
 			_add_button(box, "Next race · %s" % Data.COURSES[Data.cup_tracks(cup)[cup_race + 1]], _next_cup_race, true)
 	else:
 		_add_button(box, "Race again", func(): _start_race(character, course), true)
-	_add_button(box, "Choose track", _back_to_tracks)
-	_add_button(box, "Intro menu", _back_to_title)
+	var actions := HBoxContainer.new()
+	box.add_child(actions)
+	for button in [_add_button(actions, "Choose track", _back_to_tracks), _add_button(actions, "Intro menu", _back_to_title)]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 ## Top three on a podium with portraits; everyone else in a compact list.
 func _results_podium(box: VBoxContainer) -> void:
@@ -856,7 +930,7 @@ func _result_card(id: int, place: int, winner_time: float, on_podium: bool) -> C
 	var medal: Color = [Color("ffd34d"), Color("d9e2ea"), Color("e09a5a")][place - 1] if place <= 3 else Color("6d7b80")
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("33302a") if human else Color("2a3438")
+	style.bg_color = Color("3d3541") if human else Color("1d2944")
 	style.border_color = Color("ffdc64") if human else (medal if on_podium else Color(1, 1, 1, 0.08))
 	style.set_border_width_all(3 if human or on_podium else 1)
 	style.set_corner_radius_all(14 if on_podium else 9)
@@ -868,7 +942,9 @@ func _result_card(id: int, place: int, winner_time: float, on_podium: bool) -> C
 	var name_text: String = Data.BLOCK_NAMES[int(r.character)] if racer_mode == "minecraft" else Data.NAMES[int(r.character)]
 	if human: name_text = ("You · " if players == 1 else "P%d · " % (id + 1)) + name_text
 	var finish := float(r.finish_time)
-	var time_text := "Still racing"
+	# Standings freeze with the last human. Show the actual remaining gap for
+	# rivals who have not crossed the line, without inventing a finish time.
+	var time_text := "%d m left" % maxi(1, ceili(float(sim.track_length) * Sim.LAPS - float(r.distance)))
 	if finish >= 0: time_text = Data.time_string(finish) if place == 1 else "+%.2f s" % (finish - winner_time)
 	var portraits: Array = []
 	if hud != null: portraits = hud.block_portraits if racer_mode == "minecraft" else hud.cat_portraits
@@ -963,6 +1039,7 @@ func _clear_race() -> void:
 	_camera_follow = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 	_camera_aim = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 	_pad_previous = [{}, {}, {}, {}]
+	kart_lights.clear()
 	karts.clear()
 	_ghost_kart = null
 	_ghost = {}
@@ -993,9 +1070,9 @@ func _overlay_box(title_text: String, subtitle: String, width: float = 660) -> V
 	panel.custom_minimum_size.x = width
 	center.add_child(panel)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("212a2d")
-	style.border_color = Color("ae8050")
-	style.set_border_width_all(5)
+	style.bg_color = Color("121a30")
+	style.border_color = Color("ffcf54")
+	style.set_border_width_all(3)
 	style.set_corner_radius_all(22)
 	style.content_margin_left = 35
 	style.content_margin_right = 35
@@ -1005,7 +1082,7 @@ func _overlay_box(title_text: String, subtitle: String, width: float = 660) -> V
 	style.shadow_size = 18
 	panel.add_theme_stylebox_override("panel", style)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 9)
+	box.add_theme_constant_override("separation", 7)
 	panel.add_child(box)
 	_add_label(box, title_text, 38, Color("ffdc67"))
 	_add_label(box, subtitle, 21, Color("efe6cf"))
@@ -1015,7 +1092,7 @@ func _add_label(parent: Node, text: String, font_size: int, color: Color) -> Lab
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_override("font", FONT)
+	label.add_theme_font_override("font", Hud.RACE_FONT)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	parent.add_child(label)
@@ -1025,12 +1102,12 @@ func _add_button(parent: Control, text: String, action: Callable, selected: bool
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size.y = 49
-	button.add_theme_font_override("font", FONT)
+	button.add_theme_font_override("font", Hud.RACE_FONT)
 	button.add_theme_font_size_override("font_size", 25)
 	for key in ["normal", "hover", "pressed", "focus"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color("edbc55") if key in ["focus", "pressed"] else Color("554338")
-		style.border_color = Color("fff0b4") if key != "normal" else Color("a37950")
+		style.bg_color = Color("edbc55") if key in ["focus", "pressed"] else Color("27334c")
+		style.border_color = Color("fff0b4") if key != "normal" else Color("526480")
 		style.set_border_width_all(2)
 		style.set_corner_radius_all(8)
 		button.add_theme_stylebox_override(key, style)

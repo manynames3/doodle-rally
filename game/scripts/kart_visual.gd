@@ -6,6 +6,8 @@ const PALETTE: Array[Color] = [Color("e52f37"), Color("168ff0"), Color("f159b0")
 const COATS: Array[Color] = [Color("2b2624"), Color("9296a4"), Color("ddd7d0"), Color("e99136"), Color("e6d2b3"), Color("c97931"), Color("29211e"), Color("85818b")]
 const IRIS: Array[Color] = [Color("bdc45f"), Color("9edd83"), Color("63c9ed"), Color("b8d75f"), Color("67bff9"), Color("92db76"), Color("9d9e60"), Color("9edb76")]
 const VOXEL_DRIVER = preload("res://scripts/kart_voxel_driver.gd")
+const CAT_NAMES = preload("res://scripts/rally_data.gd").NAMES
+const PORTRAIT_SHADER = preload("res://scripts/studio_portrait.gdshader")
 const SMALL_TRIM_RANGE := 70.0
 const FUR_SHADER = preload("res://scripts/kart_fur.gdshader")
 const CAT_SCULPT = preload("res://scripts/kart_cat_sculpt.gd")
@@ -23,10 +25,16 @@ var _steering: Node3D
 var _front_pivots: Array[Node3D] = []
 var _wheels: Array[Node3D] = []
 var _flames: Array[Node3D] = []
+const SPARK_SIZE := Vector3(0.095, 0.095, 0.50)
 var _sparks: Array[MeshInstance3D] = []
 var _clock: float = 0.0
 var _blink_clock: float = 2.6
+var _ears: Array[Node3D] = []
+var _landing := 0.0
+var _airborne := false
+var reduced_motion := false
 var _eyes: Array[Node3D] = []
+var finish_place := 0
 
 
 ## Earned paint job for the body panels; alpha 0 keeps the racer's own colour.
@@ -44,10 +52,20 @@ func build(index: int, selected_mode: String = "cats") -> void:
 	_flames.clear()
 	_sparks.clear()
 	_eyes.clear()
+	_ears.clear()
+	_landing = 0
+	_airborne = false
+	finish_place = 0
 	_clock = 0.0
 	character_index = clampi(index, 0, 7)
 	mode = selected_mode
 	_blink_clock = 2.6 + character_index * 0.27
+	var args := OS.get_cmdline_user_args()
+	if mode == "cats" and "--legacy-art=kart" not in args and "--legacy-art=both" not in args:
+		_build_studio()
+		_build_exhaust()
+		for flame in _flames: flame.hide()
+		return
 	_body = _node(self, "Suspension")
 	_build_kart()
 	if mode == "minecraft":
@@ -73,7 +91,61 @@ func build(index: int, selected_mode: String = "cats") -> void:
 		flame.visible = false
 
 
-func animate(delta: float, speed: float, steer: float, drift: float, boosting: bool) -> void:
+func _build_studio() -> void:
+	# Angelo has already joined each rigid link. Leave imported arrays shared,
+	# including the four steering/spin transforms and their generated LODs.
+	var rig: Node3D = load("res://assets/studio/%s.glb" % CAT_NAMES[character_index].to_lower()).instantiate()
+	add_child(rig)
+	_body = rig.get_node("Suspension")
+	_driver = _body.get_node("CatDriver")
+	_head = _driver.get_node("SculptedFace")
+	_tail = _driver.get_node("FluffyTail")
+	_steering = _body.get_node("SteeringWheel")
+	for suffix in ["Left", "Right"]:
+		_ears.append(_head.get_node("Ear" + suffix))
+		_eyes.append(_head.get_node("Blink" + suffix))
+	for axle in ["FrontL", "FrontR", "RearL", "RearR"]:
+		var pivot: Node3D = rig.get_node(axle)
+		if axle.begins_with("Front"): _front_pivots.append(pivot)
+		_wheels.append(pivot.get_node("Wheel" + axle))
+	var paint := _material(_paint(), 0.235, 0.28)
+	paint.vertex_color_use_as_albedo = true
+	paint.clearcoat_enabled = true
+	paint.clearcoat = 0.48
+	paint.clearcoat_roughness = 0.20
+	var detail := _material(Color("d6cdcc"), 0.61)
+	detail.vertex_color_use_as_albedo = true
+	var materials := {"paint":paint, "alloy":_material(Color("ccd2d6"), 0.27, 0.63),
+		"Detail":detail, "bib":_fur_material(Color("dbcdca"),10),
+		"halo":_material(Color("ff9704"),0.25,0.32,0.75),
+		"catch":_material(Color.WHITE, 0.23, 0, 0.85), "gloss":_material(Color("ff4718"), 0.22, 0, 0.48)}
+	for part: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		var tag := String(part.name).get_slice("_", 1)
+		# Fur swatches travel with the GLB. Face maps come from the same menu slot.
+		var source := part.mesh.surface_get_material(0) as StandardMaterial3D
+		match tag:
+			"fur":
+				part.material_override = _fur_material(source.albedo_color, 20 + character_index)
+			"points":
+				part.material_override = _fur_material(source.albedo_color, 10)
+			"portrait", "iris":
+				part.material_override = _portrait_material(character_index, tag == "iris")
+			_:
+				part.material_override = materials[tag]
+		if tag == "halo" or tag == "iris":
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if tag == "catch" or part.get_parent() == _steering:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			part.visibility_range_end = SMALL_TRIM_RANGE
+			part.visibility_range_end_margin = 6.0
+
+
+func celebrate(delta: float) -> void:
+	if not _ears.is_empty() and not reduced_motion:
+		animate(delta, 0.0, 0.0, 0.0, false)
+
+
+func animate(delta: float, speed: float, steer: float, drift: float, boosting: bool, hop: float = 0.0) -> void:
 	if not is_instance_valid(_body):
 		return
 	_clock += delta
@@ -84,7 +156,33 @@ func animate(delta: float, speed: float, steer: float, drift: float, boosting: b
 	_body.rotation.x = lerpf(_body.rotation.x, -0.025 if boosting else sin(_clock * 12.0) * 0.006 * moving, smoothing)
 	_driver.rotation.z = lerpf(_driver.rotation.z, -steer * (0.045 + moving * 0.09) - drift * 0.035, smoothing)
 	_driver.rotation.y = lerpf(_driver.rotation.y, -steer * 0.08, smoothing)
-	_tail.rotation.z = sin(_clock * 3.2 + character_index) * 0.12 + steer * 0.12
+	if _ears.is_empty():
+		_tail.rotation.z = sin(_clock * 3.2 + character_index) * 0.12 + steer * 0.12
+	if not _ears.is_empty():
+		if _airborne and hop < 0.005: _landing = 1.0
+		_airborne = hop >= 0.005
+		_landing = maxf(0, _landing - delta * 4.8)
+		var squash := sin(_landing * PI)
+		var victory := finish_place in [1, 2, 3]
+		var idle := 1.0 - moving
+		var phase := float(character_index) * 0.73
+		var pitch := (0.11 if boosting else 0.0) + squash * 0.08
+		var fold := (0.26 if boosting else 0.0) + squash * 0.18
+		if finish_place > 0:
+			pitch = -0.13 if victory else 0.16
+			fold = -0.07 if victory else 0.42
+		if reduced_motion:
+			_body.rotation = Vector3.ZERO
+			_body.position.y = 0.0
+			_driver.rotation = Vector3.ZERO
+			_tail.rotation.z = 0.0
+		_head.rotation.x = 0.0 if reduced_motion else lerpf(_head.rotation.x, -pitch, smoothing)
+		_head.rotation.z = 0.0 if reduced_motion else -steer * 0.094 + sin(_clock * 1.7 + phase) * idle * 0.045
+		_driver.position.y = 1.1 if reduced_motion else 1.1 - squash * 0.085 + idle * sin(_clock * 2.9 + phase) * 0.016
+		if victory and not reduced_motion: _driver.position.y += absf(sin(_clock * 8.0)) * 0.09
+		for i in 2:
+			var flick := pow(maxf(0.0, sin(_clock * 2.1 + i * 0.49 + phase)), 18.0) * 0.096
+			_ears[i].rotation.x = 0.0 if reduced_motion else lerpf(_ears[i].rotation.x, fold + flick, smoothing)
 	_steering.rotation.z = steer * -0.42
 	for pivot: Node3D in _front_pivots:
 		pivot.rotation.y = -steer * 0.35
@@ -100,7 +198,7 @@ func animate(delta: float, speed: float, steer: float, drift: float, boosting: b
 		var phase: float = fmod(_clock * 4.0 + i * 0.17, 1.0)
 		spark.visible = absf(drift) > 0.25 and moving > 0.3
 		spark.position = Vector3((-1.24 if i % 2 == 0 else 1.24) + sin(i * 7.0) * phase * 0.4, 0.12 + sin(phase * PI) * 0.35, 1.1 + phase * 1.7)
-		spark.scale = Vector3.ONE * (1.0 - phase)
+		spark.scale = SPARK_SIZE * (1.0 - phase)
 	_blink_clock -= delta
 	var eye_open: float = 1.0
 	if _blink_clock < 0.0:
@@ -108,7 +206,7 @@ func animate(delta: float, speed: float, steer: float, drift: float, boosting: b
 		if _blink_clock < -0.18:
 			_blink_clock = 3.2 + character_index * 0.21
 	for eye: Node3D in _eyes:
-		eye.scale.y = eye_open
+		eye.scale.y = 1.0 if reduced_motion else eye_open
 
 
 func _build_kart() -> void:
@@ -456,7 +554,7 @@ func _build_exhaust() -> void:
 		_sphere(flame, Vector3(0, 0, 0.21), Vector3(0.13, 0.13, 0.54), hot)
 		_merge_static(flame)
 	for i: int in range(8):
-		var spark: MeshInstance3D = _sphere(self, Vector3.ZERO, Vector3(0.056, 0.056, 0.23), blue)
+		var spark: MeshInstance3D = _sphere(self, Vector3.ZERO, SPARK_SIZE, blue)
 		spark.visible = false
 		_sparks.append(spark)
 
@@ -518,6 +616,27 @@ static func _material(color: Color, roughness: float = 0.7, metallic: float = 0.
 		mat.emission_energy_multiplier = emission
 	_materials[key] = mat
 	return mat
+
+
+static func _portrait_material(index: int, eye: bool) -> ShaderMaterial:
+	var key := "portrait_%d_%d" % [index,int(eye)]
+	if not _materials.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = PORTRAIT_SHADER
+		var folder := "res://assets/characters/turntable/%s/" % CAT_NAMES[index].to_lower()
+		mat.set_shader_parameter("face_map",load(folder + "view_00.png"))
+		mat.set_shader_parameter("nape_map",load(folder + "view_08.png"))
+		mat.set_shader_parameter("coat",COATS[index])
+		mat.set_shader_parameter("cornea",eye)
+		if index not in [0,6] and eye:
+			mat.set_shader_parameter("nape_map",load("res://assets/characters/turntable/zizi/view_00.png"))
+			var colour: Color = [Color.WHITE,Color("80ce5f"),Color("57c2cf"),Color("f7a337"),Color("55b5f4"),Color("a3d039"),Color.WHITE,Color("82b554")][index]
+			mat.set_shader_parameter("iris_tint",colour)
+		if index not in [0,6] and not eye:
+			mat.set_shader_parameter("groomed",true)
+			mat.set_shader_parameter("fibres",load("res://assets/characters/fur_microdetail.png"))
+		_materials[key] = mat
+	return _materials[key]
 
 
 static func _fur_material(color: Color, pattern: int = 0) -> ShaderMaterial:

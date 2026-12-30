@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Driver studio • Doodle Rally</title>
+<style>
+@font-face{font-family:Kalam;src:url(../game/assets/fonts/Kalam-Bold.ttf)}
+@font-face{font-family:Barlow;src:url(../game/assets/fonts/BarlowCondensed-ExtraBoldItalic.ttf)}
+*{box-sizing:border-box}body{margin:0;background:#fcf6e7;color:#21273a;font:16px/1.55 system-ui,sans-serif}
+main,header{width:min(1180px,92vw);margin:auto}
+header{display:flex;justify-content:space-between;gap:20px;align-items:center;padding:22px 0;border-bottom:2px solid}
+h1,h2{font:italic 800 clamp(40px,7vw,90px)/1 Barlow,Impact,sans-serif;letter-spacing:-.015em;text-transform:uppercase;margin:28px 0 12px}
+h2{font-size:clamp(32px,5vw,58px)}b{font:24px/1 Kalam,cursive}p{max-width:80ch;margin:8px 0 22px}
+a{color:inherit;text-decoration-thickness:2px;text-underline-offset:4px}
+section{padding-bottom:36px;border-bottom:2px solid #21273a}
+mark{background:#ffcc50;color:inherit;padding:2px 10px;box-decoration-break:clone}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 0 15px}
+button,select,.tag{appearance:none;background:#fff9ed;color:#21273a;border:2px solid #21273a;font:700 15px system-ui;padding:9px 14px;border-radius:8px;cursor:pointer}
+select{background:#ffce53}button:hover,button[aria-pressed=true]{background:#21273a;color:white}
+.dual{position:relative;aspect-ratio:1.6;overflow:hidden;border:3px solid #21273a;border-radius:15px;--cut:38%}
+.dual img{position:absolute;inset:0;width:100%;height:100%}
+#old{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#bar{position:absolute;left:var(--cut);height:100%;width:3px;background:white;box-shadow:0 0 8px #18182c55}
+#bar:after{content:"↔";position:absolute;top:47%;left:-21px;width:45px;height:45px;display:grid;place-items:center;border-radius:50%;background:white;font-size:24px;font-weight:bold}
+#slider{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:ew-resize;touch-action:pan-y}
+.dual:focus-within{outline:4px solid #197c8f}
+.tag{position:absolute;top:14px;left:13px;background:white;font-size:13px;padding:5px 10px;pointer-events:none}
+#newlabel{left:auto;right:13px;background:#ffce53}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+figure{margin:0}figcaption{margin:6px 0 10px;font-weight:800}
+figure img{display:block;width:100%;border:2px solid;border-radius:12px;background:#e7deda}
+#turn{accent-color:#d74436;min-width:130px;flex:1}output{font:24px Kalam,sans-serif}
+footer{padding:32px 0 50px}.fine,small{font-size:14px;font-weight:600}
+@media(max-width:650px){.grid{gap:5px}.grid figcaption{font-size:12px}header{font-size:13px}b{font-size:19px}.tag{top:6px;left:6px;font-size:11px;padding:3px}#newlabel{right:6px}.controls{gap:5px}button,select{padding:7px 9px;font-size:13px}}
+.intro{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.intro h1{font-size:clamp(38px,5vw,64px);margin:22px 0}
+.intro a{font-weight:700;font-size:14px}
+#roster{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}
+#roster button{display:grid;justify-items:center;border-radius:12px;gap:4px;padding:6px 3px 4px;font:clamp(15px,1.55vw,21px)/1.1 Kalam,sans-serif;background:#302938;color:#fff6e0;border:3px solid #302938}
+#roster img{display:block;width:100%;height:clamp(52px,6vw,79px);object-fit:contain}
+#roster button[aria-pressed=true],#roster button:hover{background:#543a30;border-color:#ffbd2f;box-shadow:0 3px #a9541c;color:#ffdc73}
+#views{margin-top:12px;padding-bottom:6px}
+.orbit{display:flex;align-items:center;gap:10px;flex:1;min-width:280px}
+#angle{min-width:69px;font-size:19px;text-align:center}
+#turn{width:100%;cursor:ew-resize}
+#models img{aspect-ratio:1;object-fit:contain}
+#ref{background:linear-gradient(#3e3952 0 66%,#685968 82%,#4c424e)}
+#models.match{grid-template-columns:repeat(2,minmax(0,1fr));max-width:940px;margin:auto}
+#models.ontrack{grid-template-columns:repeat(2,minmax(0,1fr))}
+#models.ontrack img{aspect-ratio:1.6}
+[hidden]{display:none!important}
+#viewnote{margin:14px 0 0;max-width:none}
+@media(max-width:780px){#roster{grid-template-columns:repeat(4,1fr)}.intro a{display:none}#models.ontrack{grid-template-columns:1fr}#views{gap:5px}#views>button{padding:8px 7px}.orbit{min-width:100%}}
+@media(max-width:550px){#models{grid-template-columns:repeat(2,1fr)}#models:not(.ontrack):not(.match) figure:last-child{grid-column:1/-1;max-width:78%;justify-self:center}}
+</style></head>
+<body><header><b>Doodle Rally / Cat Racers</b><a href="STUDIO.md">Production notes ↗</a></header>
+<main>
+<section>
+<div class="intro"><h1>Meet the <mark>racers</mark></h1><a href="#track">Watch the race ↓</a></div>
+<nav id="roster" aria-label="Choose a cat"></nav>
+<div class="controls" id="views">
+<button data-view="0">Front</button><button data-view="4">Side</button><button data-view="8">Back</button><button id="chase">Race camera</button>
+<button id="baseline">Include 1.6.3</button>
+<div class="orbit" id="orbit">
+<button id="prev" aria-label="Previous angle">←</button>
+<input type="range" min="0" max="15" value="0" id="turn" aria-label="View angle"><button id="next" aria-label="Next angle">→</button>
+<output id="angle" for="turn"></output>
+</div>
+</div>
+<div class="grid" id="models">
+<figure id="illustration"><figcaption>Menu artwork</figcaption><a><img id="ref" alt=""></a></figure>
+<figure id="original"><figcaption>1.6.3 model</figcaption><a><img id="base" alt=""></a></figure>
+<figure><figcaption>Race model</figcaption><a><img id="study" alt=""></a></figure>
+</div>
+<p class="fine" id="viewnote"></p>
+</section>
+<section id="track">
+<h2>Desktop Dojo</h2>
+<p>Drag across a matched pair of Godot captures. Switch the right side to isolate the new racers or the new scenery. Select a split-screen run to check the silhouettes in smaller views.</p>
+<div class="controls" id="scenes">
+<button data-shot="gate">Ruler gate</button><button data-shot="pit">Pencil pit</button>
+<button data-shot="turn">Bend</button><button data-shot="drift">Second gate</button>
+<button data-shot="run">Drive</button><button data-shot="2p/run">2P</button><button data-shot="4p/run">4P</button>
+<select aria-label="Updated layers" id="layers"><option value="after">Both changes ▾</option><option value="kart-only">Racers only</option><option value="world-only">Scenery only</option></select>
+</div>
+<div class="dual" id="compare"><img id="updated" alt="Updated racing view"><img id="old" alt="Original racing view">
+<span class="tag">Original</span><span class="tag" id="newlabel">Updated</span><div id="bar"></div>
+<input type="range" id="slider" value="38" aria-label="Percentage of original image"></div>
+</section>
+<section>
+<h2>Through the bend</h2>
+<p>The original is on the left. The updated race is on the right. Each run covers the same seven seconds, from 40 m to 308 m.</p>
+<video style="display:block;width:100%;border-radius:12px" controls muted playsinline preload="metadata" aria-label="Original and updated Desktop Dojo race" src="../screenshots/studio/drive.mp4"></video>
+</section>
+<section><h2>Beyond the desk</h2>
+<div class="grid">
+<figure><figcaption>Glitch Core</figcaption><img src="../screenshots/studio/themes/beacon.png" alt="Two neon towers flanking the portal"></figure>
+<figure><figcaption>Sandcastle Shore</figcaption><img src="../screenshots/studio/themes/wharf.png" alt="Lighthouse and hut in the bay"></figure>
+<figure><figcaption>Quarry study · opt-in</figcaption><img src="../screenshots/studio/themes/alpine.png" alt="Timber scene to the right of the start"></figure>
+</div></section>
+<footer><a href="test-results/studio/report.md">Performance and validation</a> · <a href="../art/source/">Editable sources</a> · 1280 × 800 / Metal / Forward+</footer>
+</main>
+<script>
+const id=x=>document.getElementById(x), root='../screenshots/studio/', layers=id('layers');
+let shot='gate';
+function race(next) {
+ shot=next;
+ document.querySelectorAll('[data-shot]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.shot===shot));
+ layers.disabled=shot.includes('/');
+ if(layers.disabled) layers.value='after';
+ id('old').src=root+'before/'+shot+'.png';
+ id('updated').src=root+layers.value+'/'+shot+'.png';
+ id('newlabel').textContent=layers.value==='after'?'Updated':layers.selectedOptions[0].text;
+}
+id('slider').oninput=e=>id('compare').style.setProperty('--cut',e.target.value+'%');
+document.querySelectorAll('[data-shot]').forEach(b=>b.onclick=()=>race(b.dataset.shot));
+layers.onchange=()=>race(shot);
+const names=['Luna','Milo','Biscuit','Zizi','Mak-Doong','Mochi','Pumpkin','Nori'];
+const art='../game/assets/characters/turntable/';
+let selected='Zizi', onTrack=false, baseline=false;
+for(const name of names){
+ const button=document.createElement('button'), image=new Image();
+ image.src=art+name.toLowerCase()+'/view_00.png';
+ image.alt='';
+ button.append(image,name);
+ button.onclick=()=>{selected=name; spin(id('turn').value,onTrack)};
+ id('roster').append(button);
+}
+function spin(value, racing=false) {
+ const i=(Number(value)+16)%16, num=String(i).padStart(2,'0');
+ const file=racing?'/chase.png':'/view_'+num+'.png', folder=selected.toLowerCase();
+ onTrack=racing;
+ id('turn').value=i;
+ id('angle').value=String(i+1).padStart(2,'0')+' / 16';
+ id('chase').setAttribute('aria-pressed',racing);
+ id('orbit').hidden=id('illustration').hidden=racing;
+ const match=!racing && !baseline;
+ id('baseline').hidden=racing;
+ id('baseline').setAttribute('aria-pressed',baseline);
+ id('original').hidden=match;
+ id('models').classList.toggle('match',match);
+ id('models').classList.toggle('ontrack',racing);
+ document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',!racing && +b.dataset.view===i));
+ document.querySelectorAll('#roster button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===selected));
+ for(const [key,path] of Object.entries({ref:art, base:root+'original/', study:root+(match?'display/':'roster/')})){
+   if((racing && key==='ref') || (match && key==='base')) continue;
+   const image=id(key);
+   image.src=path+folder+file;
+   image.alt=selected+' • '+image.closest('figure').querySelector('figcaption').textContent;
+   image.parentNode.href=image.src;
+ }
+ id('viewnote').textContent=racing
+   ? selected+' at Desktop Dojo. Both runs use the same track art and starting grid. Open either image at full size.'
+   : match ? selected+' • The 3D driver is shown under studio lights. The illustrated angles vary slightly. Choose Race camera for gameplay.'
+   : selected+' • The illustrations vary in angle and framing. Both 3D models use the same lens and lights. Select any image to enlarge it.';
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>spin(b.dataset.view));
+id('baseline').onclick=()=>{baseline=!baseline;spin(id('turn').value)};
+id('chase').onclick=()=>spin(id('turn').value,!onTrack);
+id('prev').onclick=()=>spin(+id('turn').value-1);
+id('next').onclick=()=>spin(+id('turn').value+1);
+id('turn').oninput=e=>spin(e.target.value);
+race(shot);spin(0);
+</script></body></html>

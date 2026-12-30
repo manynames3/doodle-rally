@@ -1,0 +1,16 @@
+zizi 16 illustrated, 16 original, 16 matched, 16 front-lit views and two chase images
+luna 16 illustrated, 16 original, 16 matched, 16 front-lit views and two chase images
+milo 16 illustrated, 16 original, 16 matched, 16 front-lit views and two chase images
+biscuit 16 illustrated, 16 original, 16 matched, 16 front-lit views and two chase images
+mochi 16 illustrated, 16 original, 16 matched, 16 front-lit views and two chase images
+pumpkin 16 illustrated, 16 original, 16 matched, 16 front-lit views and two chase images
+mak-doong 16 illustrated, 16 original, 16 matched, 16 front-lit views and two chase images
+nori 16 illustrated, 16 original, 16 matched, 16 front-lit views and two chase images
+gate mean absolute luminance difference 11.88
+pit mean absolute luminance difference 11.36
+drift mean absolute luminance difference 9.87
+turn mean absolute luminance difference 15.98
+run mean absolute luminance difference 15.64
+2p/run mean absolute luminance difference 9.38
+4p/run mean absolute luminance difference 9.09
+The image checks passed. Review silhouette, contact, motion and landmark legibility in docs/studio.html.

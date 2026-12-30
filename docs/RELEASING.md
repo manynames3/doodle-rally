@@ -27,4 +27,4 @@ Add these repository secrets under Settings → Secrets and variables → Action
 
 - Play at least one cup on a physical Mac.
 - Run `python3 tools/test_release.py` against the exported app for the native Metal cases and captures.
-- Choose and add a `LICENSE` file; the repository currently has none.
+- Review the repository `LICENSE` and the bundled third-party notices in `docs/licenses/`.

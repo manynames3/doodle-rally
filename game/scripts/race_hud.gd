@@ -31,6 +31,7 @@ var compact := false
 var _scale := 1.0
 ## Time trial: seconds behind (+) or ahead (-) of the ghost; NAN with no ghost.
 var ghost_delta := NAN
+var skill_earned := false
 
 func _ready() -> void:
 	for i in range(8):
@@ -42,6 +43,12 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pause_button = Button.new()
 	pause_button.text = "Ⅱ"
+	for state in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = GLASS if state == "normal" else Color("354675")
+		style.set_corner_radius_all(14)
+		pause_button.add_theme_stylebox_override(state, style)
+	pause_button.add_theme_color_override("font_color", PAPER)
 	pause_button.tooltip_text = "Pause · Esc / Start"
 	pause_button.add_theme_font_size_override("font_size", 24)
 	pause_button.position = Vector2(684, 17)
@@ -99,42 +106,9 @@ func _draw() -> void:
 	var rank: int = sim.player_place(player_index)
 	var yellow := Color("ffdc53")
 	var trial: bool = sim.racers.size() == 1
-	if trial:
-		_race_text(Vector2(36, 86), "TIME TRIAL", 46, yellow)
-		if is_nan(ghost_delta):
-			_race_text(Vector2(40, 124), "NO GHOST YET · SET THE PACE", 20, Color("fff4d4"), 2)
-		else:
-			var ahead := ghost_delta <= 0
-			_race_text(Vector2(40, 136), ("−%.2f" if ahead else "+%.2f") % absf(ghost_delta), 44, Color("74e89a") if ahead else Color("ff8a6b"))
-			_race_text(Vector2(160, 133), "VS GHOST", 20, Color("fff4d4"), 2)
-	else:
-		_race_text(Vector2(34, 111), str(rank), 108, yellow)
-		_race_text(Vector2(114, 103), "/%d" % sim.racers.size(), 52, Color.WHITE)
-		_race_text(Vector2(40, 140), "POSITION", 16, Color("fff4d4"), 2)
 	var order: Array[int] = sim.standings()
-	for j in range(0 if compact or trial else order.size()):
-		var id: int = order[j]
-		var racer: Dictionary = sim.racers[id]
-		var ch := int(racer.character)
-		var y := 166.0 + j * 33.0
-		var panel_color := Color(0.03, 0.045, 0.07, 0.65)
-		var mine := id == player_index
-		if mine: panel_color = Color(1.0, 0.76, 0.12, 0.95)
-		elif id < int(sim.humans): panel_color = Color(0.2, 0.55, 0.95, 0.9)
-		_panel(Rect2(31, y - 24, 202, 31), panel_color, 7)
-		_race_text(Vector2(40, y + 1), str(j + 1), 27, Color.WHITE if not mine else Color("202030"), 2 if not mine else 0)
-		_cat_icon(Vector2(84, y - 9), 11, ch)
-		var name_text: String = str(Data.BLOCK_NAMES[ch]) if str(sim.mode) == "minecraft" else str(Data.NAMES[ch])
-		_race_text(Vector2(105, y + 1), name_text, 24, Color.WHITE if not mine else Color("202030"), 1 if not mine else 0)
-	_anchor(1, 0)
-	_panel(Rect2(1171, 25, 241, 77), Color(0.025, 0.035, 0.06, 0.83), 12)
-	_race_text(Vector2(1185, 77), "LAP", 30, Color.WHITE)
-	_race_text(Vector2(1255, 88), "%d/3" % mini(int(player.lap), 3), 62, Color.WHITE)
-	_panel(Rect2(1202, 109, 210, 39), Color(0.025, 0.035, 0.06, 0.82), 8)
-	_race_text(Vector2(1217, 140), Data.time_string(float(sim.race_time)), 32, Color.WHITE, 2)
-	_panel(Rect2(1171, 154, 241, 29), Color(0.025, 0.035, 0.06, 0.7), 6)
-	_race_text(Vector2(1182, 176), "BEST", 18, yellow, 1)
-	_race_text(Vector2(1245, 176), Data.time_string(best_time), 21, Color.WHITE, 1)
+	_standings(rank, order, trial)
+	_timing(player)
 	if map_points.size() > 2:
 		draw_polyline(map_points, Color(0.035, 0.03, 0.05, 0.85), 12, true)
 		draw_polyline(map_points, Color(0.94, 0.93, 0.91, 0.85), 7, true)
@@ -145,7 +119,14 @@ func _draw() -> void:
 			var index: int = order[j]
 			var r: Dictionary = sim.racers[index]
 			var p3: Vector3 = r.position
-			_cat_icon(_map(Vector2(p3.x, p3.z)), 10 if index < int(sim.humans) else 7, int(r.character), index == player_index)
+			if index != player_index:
+				var point := _map(Vector2(p3.x, p3.z))
+				draw_circle(point, 7, INK)
+				draw_circle(point, 5, Data.COLORS[int(r.character)])
+		var pos: Vector3 = player.position
+		var pin := _map(Vector2(pos.x, pos.z))
+		draw_circle(pin, 17, INK)
+		_cat_icon(pin, 12, int(player.character), true)
 		# Trap pins keep road items legible on the course map when a kart hides
 		# their small 3D model in a tight pack. Show nearby threats only.
 		for hazard in sim.hazards:
@@ -155,58 +136,24 @@ func _draw() -> void:
 			if minf(forward, behind) > 150.0: continue
 			var hazard_position: Vector3 = _world.sample(float(hazard.distance), float(hazard.lane))
 			_draw_hazard_pin(_map(Vector2(hazard_position.x, hazard_position.z)), str(hazard.get("kind", "yarn")))
-	# Item wheel, made large enough to read at couch distance.
-	if not trial:
-		_anchor(0, 1)
-		var center := Vector2(111, 770)
-		draw_circle(center + Vector2(3, 4), 82, Color(0.01, 0.012, 0.018, 0.40))
-		draw_circle(center, 76, Color(0.018, 0.024, 0.04, 0.88))
-		draw_arc(center, 78, 0, TAU, 96, Color("332b27"), 8, true)
-		draw_arc(center, 76, -PI * .85, PI * .45, 72, Color("bcb6a9"), 3, true)
-		draw_arc(center, 68, 0, TAU, 96, Color("243740"), 7, true)
-		draw_arc(center, 68, -PI * .8, PI * 1.20, 96, Color("60c8e8"), 3, true)
-		draw_arc(center, 64, -PI * .85, -PI * .35, 32, Color("dcfaff"), 2, true)
-		_draw_item(center, str(player.item))
-		_keycap(Vector2(168, 821), _pad(0) if using_controller else ((["E", ","][player_index] if player_index < 2 else "X") if compact else _key_name("r_item")))
-		_text(Vector2(42, 873), "ITEM", 19, Color.WHITE)
-		if float(player.shield) > 0:
-			_text(Vector2(50, 674), "SHIELD %.0fs" % ceilf(float(player.shield)), 21, Color("91efff"))
-	# Speedometer sweep.
-	_anchor(1, 1)
-	var center := Vector2(1306, 798)
-	draw_circle(center, 103, Color(0.045, 0.035, 0.029, 0.76))
-	draw_arc(center, 108, PI * .88, PI * 2.12, 110, Color("352a25"), 13, true)
-	draw_arc(center, 106, PI * .88, PI * 2.12, 110, Color("c9baa7"), 7, true)
-	draw_arc(center, 101, PI * .88, PI * 2.12, 110, Color("fff9e7"), 3, true)
-	var speed := float(player.speed) * 3.6
-	for seg in range(15):
-		var start := PI * .89 + float(seg) / 15.0 * PI * 1.21
-		var color := Color("5cd6f6") if seg < 9 else Color("ffdc58") if seg < 12 else Color("ff7851")
-		if speed / 205.0 < float(seg) / 15: color = color.darkened(.22)
-		draw_arc(center, 90, start, start + .215, 8, Color("15191c"), 16, true)
-		draw_arc(center, 90, start, start + .20, 8, color, 12, true)
-	for tick in range(31):
-		var angle := PI * .89 + float(tick) / 30.0 * PI * 1.21
-		var ray := Vector2(cos(angle), sin(angle))
-		draw_line(center + ray * 77, center + ray * (71 if tick % 5 == 0 else 74), Color(1, .97, .88, .55), 1.5, true)
-	_center_race_text(Vector2(1306, 820), str(int(speed)), 65, Color.WHITE, 5)
-	_center_race_text(Vector2(1306, 846), "km/h", 21, Color.WHITE)
-	# Refillable reserve and drift-charge indication.
-	_panel(Rect2(927, 818, 241, 47), Color(0.02, .03, .05, .9), 12, Color("ddd0b5"), 3)
-	for segment in range(6):
-		var amount := clampf(float(player.boost) / 100 * 6 - segment, 0, 1)
-		var rect := Rect2(939 + segment * 31, 829, 25, 23)
-		draw_rect(rect, Color("183f59"))
-		draw_rect(Rect2(rect.position, Vector2(rect.size.x * amount, rect.size.y)), Color("5fddff"))
-	_keycap(Vector2(1149, 844), _pad(1) if using_controller else ((["Q", "/"][player_index] if player_index < 2 else "RB") if compact else _key_name("r_boost")), 18)
-	_text(Vector2(936, 806), "PAW POWER", 18, Color.WHITE)
-	_anchor(0.5, 1)
+	if float(player.finish_time) >= 0 and not sim.finished:
+		_anchor(0.5, 0.5)
+		_panel(Rect2(510, 304, 420, 113), GLASS, 18)
+		_center_race_text(Vector2(720, 362), "%s   ·   %s" % [Data.ordinal(rank).to_upper(), Data.time_string(player.finish_time)], 46, GOLD, 0)
+		_center_race_text(Vector2(720, 396), "WAITING FOR THE OTHER RACERS", 21, PAPER, 0)
+		return
+	if not trial: _item_slot(player)
+	_dash(player)
 	if bool(player.drifting):
-		var color := yellow if float(player.drift) >= 1.6 else Color("6ee6ff")
-		_panel(Rect2(506, 757, 427, 53), Color(0.02, .03, .05, .65), 18)
-		_center_text(Vector2(720, 791), "RELEASE FOR TURBO!" if float(player.drift) >= .75 else "HOLD THE DRIFT…", 26, color)
+		var color := GOLD if float(player.drift) >= 1.6 else ICE
+		_stripe(Rect2(1124, 653, 289, 47), GLASS)
+		_center_race_text(Vector2(1270, 685), "RELEASE FOR TURBO!" if float(player.drift) >= .75 else "HOLD THE DRIFT…", 26, color, 0)
 		var amount := minf(1, float(player.drift) / 1.6)
-		draw_line(Vector2(532, 809), Vector2(532 + 376 * amount, 809), color, 4, true)
+		draw_rect(Rect2(1126, 695, 278 * amount, 5), color)
+	elif float(player.draft) > 0.0:
+		_stripe(Rect2(1124, 653, 289, 47), GLASS)
+		_center_race_text(Vector2(1270, 684), "SLIPSTREAM", 26, ICE, 0)
+		draw_rect(Rect2(1126, 695, 278 * float(player.draft) / Sim.DRAFT_TIME, 5), ICE)
 	_anchor(0.5, 0.5)
 	if countdown > 0:
 		var value := str(int(ceilf(countdown)))
@@ -218,17 +165,148 @@ func _draw() -> void:
 	if announcement_time > 0 and countdown <= -0.75:
 		_center_text(Vector2(720, 200), announcement, 41, Color("ffdf68"), 4)
 	_anchor(0.5, 1)
-	if compact:
-		_anchor(0, 0)
-		_race_text(Vector2(40, 175), "P%d" % (player_index + 1), 44, [Color("ffdc53"), Color("6fb7ff"), Color("6fe08f"), Color("d29bff")][player_index], 3)
-		return
+	if compact: return
 	if float(sim.race_time) < 14:
 		_panel(Rect2(380, 837, 501, 41), Color(0.02, .03, .05, .62), 11)
 		var prompt := "%s  Gas   •   Stick  Steer   •   %s  Drift" % [_pad(2), _pad(3)] if using_controller else "%s  Gas    %s %s  Steer    %s  Drift" % [_key_name("r_gas"), _key_name("r_left"), _key_name("r_right"), _key_name("r_drift")]
 		_center_text(Vector2(630, 865), prompt, 18, Color("fff4d9"), 1)
 	_anchor(0, 0)
-	_race_text(Vector2(290, 35), "BLOCK RACERS" if str(sim.mode) == "minecraft" else "CAT RACERS", 22, Color("ffedb2"), 2)
-	_text(Vector2(40, 455), str(Data.COURSES[course]).to_upper() + cup_tag, 16, Color("fff0c8"), 2)
+	var course_name := str(Data.COURSES[course]).to_upper() + cup_tag
+	var label_width := RACE_FONT.get_string_size(course_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 32
+	var label_y := 151 if trial else 421
+	_stripe(Rect2(24, label_y, label_width, 31), INK, 6)
+	_race_text(Vector2(39, label_y + 23), course_name, 20, GOLD, 0)
+	if trial:
+		_panel(Rect2(28, 190, 245, 50 + 34 * player.splits.size()), GLASS, 12)
+		_race_text(Vector2(42, 223), "TARGET    " + Data.target_label(course), 26, GOLD, 0)
+		for i in player.splits.size():
+			var time: float = player.splits[i]
+			_race_text(Vector2(42, 258 + i * 34), "LAP %d     %s" % [i + 1, Data.time_string(time)], 23, ICE if time == player.best_lap else PAPER, 0)
+	elif not skill_earned:
+		var goal: Array = Data.CHALLENGES[course]
+		var count: int = player.skills[goal[0]]
+		var done := count >= int(goal[1])
+		var status := "%s    %d / %d" % [str(Data.SKILLS[goal[0]]).to_upper(), count, goal[1]]
+		_stripe(Rect2(24, 459, 207, 32), GOLD if done else GLASS, 6)
+		_race_text(Vector2(39, 482), "GOAL COMPLETE" if done else status, 19, INK if done else PAPER, 0)
+
+const INK := Color("10152b")
+const GLASS := Color("10152bea")
+const GOLD := Color("ffda42")
+const ICE := Color("51edff")
+const PAPER := Color("fff9ed")
+const MUTED := Color("b9c8e6")
+
+# Slanted shapes share the forward lean of the condensed race type.
+func _stripe(rect: Rect2, color: Color, slant: float = 9.0) -> void:
+	var p := rect.position
+	var end := rect.end
+	var points := PackedVector2Array([p + Vector2(slant, 0), Vector2(end.x, p.y),
+		end - Vector2(slant, 0), Vector2(p.x, end.y)])
+	draw_colored_polygon(points, color)
+	draw_polyline(PackedVector2Array([points[3], points[0], points[1], points[2]]), color, 1, true)
+
+func _checks(origin: Vector2, step: int, color: Color) -> void:
+	for y in 3:
+		for x in 5:
+			if (x + y) % 2 == 0:
+				draw_rect(Rect2(origin + Vector2(x, y) * step, Vector2.ONE * step), color)
+
+func _standings(rank: int, order: Array[int], trial: bool) -> void:
+	_anchor(0, 0)
+	if trial:
+		_panel(Rect2(27, 24, 255, 118), GLASS, 15)
+		_race_text(Vector2(43, 76), "TIME TRIAL", 44, GOLD, 0)
+		if is_nan(ghost_delta):
+			_race_text(Vector2(44, 119), "NO GHOST YET · SET THE PACE", 20, PAPER, 0)
+		else:
+			var ahead := ghost_delta <= 0
+			_race_text(Vector2(43, 124), ("−%.2f" if ahead else "+%.2f") % absf(ghost_delta), 40, Color("74e89a") if ahead else Color("ff8a6b"), 0)
+			_race_text(Vector2(177, 121), "VS GHOST", 20, PAPER, 0)
+		return
+	var accent: Color = [GOLD, Color("77d5ff"), Color("81f1a2"), Color("dcb0ff")][player_index]
+	var height := 92 if compact else 107 + 35 * order.size()
+	_panel(Rect2(28, 25, 190, height), GLASS, 16)
+	_stripe(Rect2(20, 22, 100, 92), INK, 17)
+	_stripe(Rect2(23, 19, 94, 89), accent, 17)
+	_center_race_text(Vector2(68, 92), str(rank), 88, INK, 0)
+	_race_text(Vector2(117, 57), "P%d" % (player_index + 1) if compact else "POSITION", 28 if compact else 20, accent, 0)
+	_race_text(Vector2(113, 98), "/ %d" % order.size(), 42, PAPER, 0)
+	_checks(Vector2(172, 74), 7, Color("7585a8"))
+	if compact: return
+	for j in order.size():
+		var id := order[j]
+		var ch := int(sim.racers[id].character)
+		var y := 139.0 + j * 35.0
+		var mine := id == player_index
+		if mine:
+			_stripe(Rect2(20, y - 17, 210, 34), GOLD, 7)
+		elif j % 2 == 0:
+			draw_rect(Rect2(29, y - 17, 188, 34), Color(1, 1, 1, 0.048))
+		_center_race_text(Vector2(48, y + 9), str(j + 1), 24, INK if mine else MUTED, 0)
+		_cat_icon(Vector2(80, y), 13, ch)
+		var label: String = Data.BLOCK_NAMES[ch] if sim.mode == "minecraft" else Data.NAMES[ch]
+		_race_text(Vector2(105, y + 9), label, 24, INK if mine else PAPER, 0)
+
+func _timing(player: Dictionary) -> void:
+	_anchor(1, 0)
+	_panel(Rect2(1129, 25, 284, 111), GLASS, 16)
+	_stripe(Rect2(1121, 20, 96, 89), GOLD, 16)
+	_center_race_text(Vector2(1172, 48), "LAP", 21, INK, 0)
+	_center_race_text(Vector2(1166, 95), "%d/3" % mini(int(player.lap), 3), 49, INK, 0)
+	_center_race_text(Vector2(1310, 74), Data.time_string(float(player.finish_time) if player.finish_time >= 0 else float(sim.race_time)), 43, PAPER, 0)
+	_race_text(Vector2(1225, 103), "BEST", 19, GOLD, 0)
+	_center_race_text(Vector2(1335, 103), Data.time_string(best_time), 22, MUTED, 0)
+	var progress := clampf(float(player.distance) / float(sim.track_length), 0.0, 3.0)
+	for i in 3:
+		var left := 1143.0 + 86.0 * i
+		draw_rect(Rect2(left, 117, 81, 6), Color("43506e"))
+		draw_rect(Rect2(left, 117, 81 * clampf(progress - i, 0, 1), 6), GOLD)
+
+func _item_slot(player: Dictionary) -> void:
+	_anchor(0, 1)
+	var center := Vector2(105, 788)
+	var accent := GOLD if not str(player.item).is_empty() else ICE
+	# Little ear tabs give the pickup slot the silhouette of the menu cats.
+	if sim.mode == "cats":
+		for side in [-1, 1]:
+			var ear := PackedVector2Array([center + Vector2(side * 60, -23), center + Vector2(side * 56, -81), center + Vector2(side * 9, -58)])
+			draw_colored_polygon(ear, INK)
+			draw_polyline(ear, accent, 5, true)
+	draw_circle(center, 69, GLASS, true, -1, true)
+	draw_arc(center, 66, 0, TAU, 72, accent, 5, true)
+	draw_arc(center, 58, 0, TAU, 64, Color("536481"), 2, true)
+	_draw_item(center, str(player.item))
+	_stripe(Rect2(35, 838, 117, 34), accent, 7)
+	_center_race_text(Vector2(88, 863), "ITEM", 23, INK, 0)
+	_keycap(Vector2(155, 847), _pad(0) if using_controller else ((["E", ","][player_index] if player_index < 2 else "X") if compact else _key_name("r_item")))
+	if float(player.shield) > 0:
+		_race_text(Vector2(45, 688), "SHIELD  %.0fs" % ceilf(float(player.shield)), 25, ICE)
+
+func _dash(player: Dictionary) -> void:
+	_anchor(1, 1)
+	var turbo := float(player.turbo) > 0.0
+	var power := clampf(float(player.boost), 0, 100)
+	var tint := GOLD if turbo else ICE
+	# Speed and reserve share one instrument. Each long cell pays for one boost.
+	_panel(Rect2(1098, 781, 314, 94), GLASS, 18)
+	_stripe(Rect2(1204, 710, 211, 83), GLASS, 17)
+	_stripe(Rect2(1202, 710, 25, 83), tint, 16)
+	_center_race_text(Vector2(1289, 779), str(int(float(player.speed) * 3.6)), 80, PAPER, 0)
+	_race_text(Vector2(1350, 773), "km/h", 21, tint, 0)
+	_race_text(Vector2(1117, 811), "TURBO!" if turbo else "PAW POWER", 23, tint, 0)
+	_keycap(Vector2(1137, 843), _pad(1) if using_controller else ((["Q", "/"][player_index] if player_index < 2 else "RB") if compact else _key_name("r_boost")), 18)
+	for i in 4:
+		var capacity := 100.0 - Sim.BOOST_COST * 3 if i == 3 else Sim.BOOST_COST
+		var amount := clampf((power - i * Sim.BOOST_COST) / capacity, 0, 1)
+		var bar := Rect2(1170 + i * 67, 826, 25 if i == 3 else 67, 31)
+		_stripe(bar, Color("334463"), 6)
+		if amount > 0:
+			bar.size.x = 6 + (bar.size.x - 6) * amount
+			_stripe(bar, tint if amount == 1 else tint.darkened(0.24), 6)
+		if i < 3 and amount == 1:
+			var p := bar.position + Vector2(34, 15)
+			draw_colored_polygon(PackedVector2Array([p+Vector2(4,-11), p+Vector2(-7,2), p+Vector2(-1,2), p+Vector2(-4,11), p+Vector2(7,-2), p+Vector2(1,-2)]), INK)
 
 ## Short label for an action's main key, following the player's rebinding.
 func _key_name(action: String) -> String:
@@ -255,7 +333,7 @@ func _anchor(h: float, v: float) -> void:
 	draw_set_transform(Vector2(extra.x * h, extra.y * v), 0, Vector2.ONE * _scale)
 
 func _map(point: Vector2) -> Vector2:
-	return Vector2(1200, 215) + (point - map_min) / map_span * 186
+	return Vector2(1209, 167) + (point - map_min) / map_span * 186
 
 func _panel(rect: Rect2, color: Color, radius: int = 10, border: Color = Color.TRANSPARENT, width: int = 0) -> void:
 	var style := StyleBoxFlat.new()
@@ -282,7 +360,9 @@ func _center_race_text(pos: Vector2, value: String, font_size: int, color: Color
 func _keycap(center: Vector2, value: String, font_size: int = 23) -> void:
 	draw_circle(center, 23, Color("1b1e23"))
 	draw_arc(center, 22, 0, TAU, 32, Color("fff7e4"), 3, true)
-	_center_text(center + Vector2(0, 9), value, font_size, Color.WHITE, 0)
+	var width := FONT.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var fitted := mini(font_size, int(font_size * 36 / maxf(1.0, width)))
+	_center_text(center + Vector2(0, fitted * 0.38), value, fitted, Color.WHITE, 0)
 
 func _cat_icon(center: Vector2, radius: float, character: int, selected: bool = false) -> void:
 	var portraits := block_portraits if sim != null and str(sim.mode) == "minecraft" else cat_portraits

@@ -19,6 +19,13 @@ func _initialize() -> void:
 					var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 					for normal in normals:
 						assert(normal.y > 0.8, "Road normals must face upward")
+					var wet: bool = Data.THEME[index] == 2 and world._studio_enabled() and checked_surfaces == 0
+					assert((child.material_override is ShaderMaterial) == wet, "Only the neon racing surface reflects the rails")
+					if wet:
+						var road := child.material_override as ShaderMaterial
+						assert(road.get_shader_parameter("width") == world.road_width)
+						assert(road.get_shader_parameter("rail").is_equal_approx(script.NEON_RAIL))
+						assert(arrays[Mesh.ARRAY_TANGENT].size() == normals.size() * 4)
 					checked_surfaces += 1
 			assert(checked_surfaces == 3, "Validate road and both shoulders")
 			if index == 0:
@@ -27,6 +34,15 @@ func _initialize() -> void:
 			elif index == 2:
 				assert(world.get_node_or_null("GlitchPortalMeowtrix") is Label3D, "Glitch Core has its first arcade portal landmark")
 				assert(world.get_node_or_null("GlitchPortalPawtalSync") is Label3D, "Glitch Core has its second arcade portal landmark")
+			if Data.THEME[index] == 3 and world._studio_enabled():
+				var water: ShaderMaterial = world._animated_materials[0]
+				var environment: WorldEnvironment = world.find_children("*", "WorldEnvironment", true, false)[0]
+				var sky := environment.environment.sky.sky_material as ShaderMaterial
+				var sun: DirectionalLight3D = world.find_children("*", "DirectionalLight3D", true, false)[0]
+				assert(sky.get_shader_parameter("toward_sun").is_equal_approx(sun.basis.z))
+				assert(water.get_shader_parameter("toward_sun").is_equal_approx(sun.basis.z))
+				world._process(0.25)
+				assert(is_equal_approx(water.get_shader_parameter("flow_time"), 0.25))
 			world.set_animations_enabled(false)
 			assert(not world.is_processing(), "Reduced motion must stop shader time updates")
 			world.set_animations_enabled(true)

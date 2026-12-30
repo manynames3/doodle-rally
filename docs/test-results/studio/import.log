@@ -1,0 +1,87 @@
+{
+  "zizi": {
+    "triangles": 50582,
+    "primitives": 27,
+    "materials": 8,
+    "bytes": 1215408
+  },
+  "luna": {
+    "triangles": 52302,
+    "primitives": 28,
+    "materials": 8,
+    "bytes": 1242044
+  },
+  "milo": {
+    "triangles": 54826,
+    "primitives": 28,
+    "materials": 8,
+    "bytes": 1299536
+  },
+  "biscuit": {
+    "triangles": 50550,
+    "primitives": 27,
+    "materials": 8,
+    "bytes": 1213132
+  },
+  "mochi": {
+    "triangles": 52394,
+    "primitives": 29,
+    "materials": 9,
+    "bytes": 1245916
+  },
+  "pumpkin": {
+    "triangles": 52394,
+    "primitives": 28,
+    "materials": 8,
+    "bytes": 1244904
+  },
+  "mak-doong": {
+    "triangles": 51874,
+    "primitives": 29,
+    "materials": 10,
+    "bytes": 1230164
+  },
+  "nori": {
+    "triangles": 53038,
+    "primitives": 28,
+    "materials": 8,
+    "bytes": 1269504
+  },
+  "gate": {
+    "triangles": 2440,
+    "primitives": 1,
+    "materials": 1,
+    "bytes": 112092
+  },
+  "pit": {
+    "triangles": 4792,
+    "primitives": 1,
+    "materials": 1,
+    "bytes": 196208
+  },
+  "alpine": {
+    "triangles": 3596,
+    "primitives": 1,
+    "materials": 1,
+    "bytes": 172856
+  },
+  "beacon": {
+    "triangles": 1556,
+    "primitives": 1,
+    "materials": 1,
+    "bytes": 66800
+  },
+  "wharf": {
+    "triangles": 4884,
+    "primitives": 1,
+    "materials": 1,
+    "bytes": 240828
+  }
+}
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+MATERIAL_TEXTURES {"mip_bytes":116031043,"unique":24}
+WHARF 12 distance=790.0
+WHARF 13 distance=850.0
+WHARF 14 distance=35.0
+STUDIO_ASSETS_PASS legacy=false

@@ -1,0 +1,86 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Full races: normal 77.05s, repeated 77.05s, Minecraft expert 137.37s
+Real course 0: length 1294.7m; three laps 106.37s; fence impacts 0; max lane 7.12m
+Real course 1: length 1298.5m; three laps 106.32s; fence impacts 0; max lane 5.94m
+Real course 2: length 1296.3m; three laps 107.00s; fence impacts 0; max lane 4.05m
+RACE_TESTS_PASS: 228 checks; deterministic three-lap races, controls, items, pause, and isolated persistence
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+MENU QA: 34 checks; 0 failures
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+MENU STAGE QA: 86 checks; 0 failures
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+CORE_ASSETS 517 checks; 0 failures
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+QA_RENDER draws=0.0 objects=0.0 triangles=0.0
+QA_STATE splash screen=title mode=cats character=0 difficulty=2
+Input drive: state=racing time=1.45 speed=18.0801768620809 distance=-14.7900699563608 lane=-3.43063545148469 gas=1.0
+INTEGRATION_TESTS 66 checks; 0 failures
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+WORLD_VALID cats course=0 length=1294.708984375 nodes=264 seam=0.0 items=15
+WORLD_VALID cats course=1 length=1298.47839355469 nodes=589 seam=0.0 items=15
+WORLD_VALID cats course=2 length=1296.34313964844 nodes=245 seam=0.0 items=15
+WORLD_VALID cats course=3 length=1384.6826171875 nodes=252 seam=0.0 items=15
+WORLD_VALID cats course=4 length=1387.26965332031 nodes=584 seam=0.0 items=15
+WORLD_VALID cats course=5 length=1385.80224609375 nodes=243 seam=0.0 items=15
+WORLD_VALID cats course=6 length=1439.45825195312 nodes=255 seam=0.0 items=15
+WORLD_VALID cats course=7 length=1441.84545898438 nodes=596 seam=0.0 items=15
+WORLD_VALID cats course=8 length=1440.48986816406 nodes=246 seam=0.0 items=15
+WORLD_VALID cats course=9 length=1384.68286132812 nodes=262 seam=0.0 items=15
+WORLD_VALID cats course=10 length=1441.8466796875 nodes=576 seam=0.0 items=15
+WORLD_VALID cats course=11 length=1385.80346679688 nodes=231 seam=0.0 items=15
+WORLD_VALID cats course=12 length=1294.45190429688 nodes=332 seam=0.0 items=15
+WORLD_VALID cats course=13 length=1384.5048828125 nodes=333 seam=0.0 items=15
+WORLD_VALID cats course=14 length=1439.29187011719 nodes=340 seam=0.0 items=15
+WORLD_VALID minecraft course=0 length=1294.708984375 nodes=291 seam=0.0 items=15
+WORLD_VALID minecraft course=1 length=1298.47839355469 nodes=553 seam=0.0 items=15
+WORLD_VALID minecraft course=2 length=1296.34313964844 nodes=244 seam=0.0 items=15
+WORLD_VALID minecraft course=3 length=1384.6826171875 nodes=280 seam=0.0 items=15
+WORLD_VALID minecraft course=4 length=1387.26965332031 nodes=522 seam=0.0 items=15
+WORLD_VALID minecraft course=5 length=1385.80224609375 nodes=241 seam=0.0 items=15
+WORLD_VALID minecraft course=6 length=1439.45825195312 nodes=286 seam=0.0 items=15
+WORLD_VALID minecraft course=7 length=1441.84545898438 nodes=547 seam=0.0 items=15
+WORLD_VALID minecraft course=8 length=1440.48986816406 nodes=245 seam=0.0 items=15
+WORLD_VALID minecraft course=9 length=1384.68286132812 nodes=290 seam=0.0 items=15
+WORLD_VALID minecraft course=10 length=1441.8466796875 nodes=534 seam=0.0 items=15
+WORLD_VALID minecraft course=11 length=1385.80346679688 nodes=230 seam=0.0 items=15
+WORLD_VALID minecraft course=12 length=1294.45190429688 nodes=336 seam=0.0 items=15
+WORLD_VALID minecraft course=13 length=1384.5048828125 nodes=337 seam=0.0 items=15
+WORLD_VALID minecraft course=14 length=1439.29187011719 nodes=344 seam=0.0 items=15
+TRACK_RACE 0 Desktop Dojo length=1295.0 player=104.5 slowest=104.5
+TRACK_RACE 1 Block Quarry length=1298.0 player=104.8 slowest=104.8
+TRACK_RACE 2 Glitch Core length=1296.0 player=106.8 slowest=106.8
+TRACK_RACE 3 Eraser Esses length=1385.0 player=112.2 slowest=112.2
+TRACK_RACE 4 Pinecone Pass length=1387.0 player=112.4 slowest=112.4
+TRACK_RACE 5 Neon Switchback length=1386.0 player=111.0 slowest=111.0
+TRACK_RACE 6 Sticky Note Sprint length=1439.0 player=116.5 slowest=116.5
+TRACK_RACE 7 Lakeside Sweep length=1442.0 player=117.6 slowest=117.6
+TRACK_RACE 8 Packet Drift length=1440.0 player=118.2 slowest=118.2
+TRACK_RACE 9 Eraser Rewind length=1385.0 player=110.9 slowest=110.9
+TRACK_RACE 10 Lakeside Rewind length=1442.0 player=110.6 slowest=110.6
+TRACK_RACE 11 Neon Rewind length=1386.0 player=110.4 slowest=110.4
+TRACK_RACE 12 Sandcastle Shore length=1294.0 player=104.5 slowest=104.5
+TRACK_RACE 13 Palm Bay Loop length=1385.0 player=111.1 slowest=111.1
+TRACK_RACE 14 Lighthouse Sprint length=1439.0 player=117.1 slowest=117.1
+SPLIT_RACE p1=99.8 p2=126.6 events={ 0: 90, 1: 36 }
+TRIAL_RACE time=103.0
+PARTY_RACE [108.630393781658, 108.522254954296]
+TIRE_GAP_DEG 8.2
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+AUDIO QA: 70 checks; 0 failures
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+COLLISION VISUAL QA: {"barrier_pack":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.198640868067741,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.487793, 0.001, -1.933), S: (2.975587, 3.802743, 3.89507)]","rival_occlusion_frames":0,"samples":180,"solid_meshes":272,"stun_samples":0},"effects_contact":{"boost_samples":172,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":60,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.384963691234589,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.487793, 0.001, -1.933), S: (2.975586, 3.802743, 3.89507)]","rival_occlusion_frames":0,"samples":180,"solid_meshes":272,"stun_samples":70},"rear_end":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.316680908203125,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.487793, 0.001, -1.933), S: (2.975586, 3.802743, 3.89507)]","rival_occlusion_frames":0,"samples":180,"solid_meshes":272,"stun_samples":0},"side_contact":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.316680073738098,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.487792, 0.001, -1.933), S: (2.975584, 3.802743, 3.89507)]","rival_occlusion_frames":0,"samples":180,"solid_meshes":272,"stun_samples":0}} assertion violations=0
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+COLLISION VISUAL QA: {"barrier_pack":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.264325946569443,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.487796, 0.000994, -1.933), S: (2.975596, 3.802747, 3.895071)]","rival_occlusion_frames":0,"samples":180,"solid_meshes":272,"stun_samples":0},"effects_contact":{"boost_samples":172,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":60,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.407621115446091,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.487796, 0.000998, -1.933), S: (2.975592, 3.802747, 3.895071)]","rival_occlusion_frames":137,"samples":180,"solid_meshes":272,"stun_samples":70},"rear_end":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.373559981584549,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.487804, 0.000996, -1.933), S: (2.9756, 3.802747, 3.895071)]","rival_occlusion_frames":0,"samples":180,"solid_meshes":272,"stun_samples":0},"side_contact":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.353460252285004,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.487792, 0.000996, -1.933), S: (2.975596, 3.802747, 3.89507)]","rival_occlusion_frames":51,"samples":180,"solid_meshes":272,"stun_samples":0}} assertion violations=0
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+COLLISION VISUAL QA: {"barrier_pack":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.264325946569443,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.44477, -0.005008, -1.815), S: (2.889547, 3.120008, 3.728001)]","rival_occlusion_frames":0,"samples":180,"solid_meshes":388,"stun_samples":0},"effects_contact":{"boost_samples":172,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":60,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.407621115446091,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.444777, -0.005002, -1.815), S: (2.889547, 3.120002, 3.728001)]","rival_occlusion_frames":123,"samples":180,"solid_meshes":388,"stun_samples":70},"rear_end":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.373559981584549,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.444777, -0.005004, -1.815), S: (2.889547, 3.120004, 3.728001)]","rival_occlusion_frames":0,"samples":180,"solid_meshes":388,"stun_samples":0},"side_contact":{"boost_samples":0,"camera_inside_rival_frames":0,"camera_near_margin_frames":0,"hop_samples":0,"max_camera_angle_step_degrees":0.0,"max_camera_offset_step":0.353460252285004,"max_pairs":0,"max_penetration":0.0,"overlap_frames":0,"player_visual_bounds":"[P: (-1.444773, -0.005006, -1.815), S: (2.88955, 3.120006, 3.728)]","rival_occlusion_frames":49,"samples":180,"solid_meshes":388,"stun_samples":0}} assertion violations=0
+All seven functional suites and three temporal collision replays passed.

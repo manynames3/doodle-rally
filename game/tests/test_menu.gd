@@ -124,6 +124,11 @@ func _go() -> void:
 		_press_title(route)
 		var expected: String = {"Garage":"garage","Options":"settings"}[route]
 		_check(ui.screen == expected,"title route " + route)
+		if route == "Garage":
+			await _key(KEY_E)
+			_check(ui.preferences.paint == 1, "E previews the next available paint")
+			await _joy(JOY_BUTTON_LEFT_SHOULDER)
+			_check(ui.preferences.paint == 0, "left bumper returns to factory paint")
 	ui.show_settings()
 	var stage: Control = ui.get_node("MenuStage")
 	var sliders := 0

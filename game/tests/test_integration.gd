@@ -102,6 +102,7 @@ func run() -> void:
 	adapt = main.adapt_step(adapt, 22.0)
 	adapt = main.adapt_step(adapt, 20.0)
 	check(is_equal_approx(float(adapt.scale), 0.5), "Softening that helps continues, never below the preset minimum")
+	check(main.kart_lights.is_empty(), "Block Racers keeps its original lighting")
 	check(main.karts.size() == 8 and main.sim.racers.size() == 8, "Eight actual 3D karts and racers")
 	main.countdown = .04
 	await key(KEY_W, true)
@@ -191,6 +192,21 @@ func run() -> void:
 		if main.state == "countdown": break
 		await frame()
 	check(main.cup_race == 0 and main.course == 0, "Cup starts on the first track")
+	check(main.kart_lights.size() == 8, "One light per competing cat")
+	var lighting = main.kart_lights[0]
+	var driver: Dictionary = main.sim.racers[0].duplicate()
+	check(lighting.coat.size() == 3 and not lighting.lamp.shadow_enabled, "Ear and head rim with one shadowless light")
+	driver.turbo = 1.0
+	lighting.update(driver, 0.0, 0.0, false)
+	var energy: float = lighting.lamp.light_energy
+	check(energy > 0.0 and lighting.lamp.light_color.b > lighting.lamp.light_color.r, "Boost lights the exhaust blue")
+	lighting.update(driver, 0.0, 0.0, true)
+	check(lighting.lamp.light_energy < energy, "Reduced motion softens the boost light")
+	driver.turbo = 0.0
+	lighting.update(driver, 1.65, 0.0, false)
+	check(lighting.lamp.light_color.r > lighting.lamp.light_color.b, "Charged drift changes to gold")
+	lighting.update(driver, 0.0, 0.0, false)
+	check(not lighting.lamp.visible, "Daylight running needs no exhaust light")
 	for race in range(3):
 		for id in range(8):
 			main.sim.racers[id].finish_time = 100.0 + id
@@ -200,6 +216,9 @@ func run() -> void:
 		if race < 2:
 			await main._next_cup_race()
 			check(main.course == race + 1 and main.state == "countdown", "Cup advances to track %d" % (race + 2))
+	var unlock: Label = main.overlay.find_child("Unlocked", true, false)
+	check(unlock != null and "Whisker Cup" in unlock.text and "Seaside Cup" in unlock.text and "Trophy Gold" in unlock.text, "First cup win announces both cups and the new paint")
+	check(main.preferences.star_total(main.racer_mode) >= 3, "All three cup podiums earn track stars")
 	var cup_total := 0
 	for points in main.cup_points.values(): cup_total += int(points)
 	check(cup_total == 39 * 3 and main._cup_standings()[0] == main.character, "Cup totals every finishing place and ranks the champion first")

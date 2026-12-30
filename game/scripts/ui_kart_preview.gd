@@ -14,7 +14,9 @@ func _ready() -> void:
 	single_preview = true
 	super._ready()
 	if not karts.is_empty(): kart = karts[0]
-	if mode != "cats": return
+	# Factory art is pre-painted. Show the race model for a custom finish so
+	# paint changes affect only the body panels, never fur or accessories.
+	if mode != "cats" or preview_paint.a > 0: return
 	if is_instance_valid(kart): kart.visible = false
 	for effect in ["dust", "boost_flame", "skid_smoke"]:
 		var sprite := TextureRect.new()

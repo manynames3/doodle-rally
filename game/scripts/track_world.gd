@@ -24,6 +24,10 @@ var _elapsed: float = 0.0
 var _road_points: PackedVector3Array = PackedVector3Array()
 const DESKTOP_DECK_TOP: float = 2.8
 const DESKTOP_SHEET_TOP: float = 3.0
+const NEON_RAIL := Vector2(10.3, 2.4)
+const NEON_LEFT := Color("28cde3")
+const NEON_RIGHT := Color("e755bc")
+const SHORE_SUN := Vector3(0.51, 0.19, -1.0)
 const Data = preload("res://scripts/rally_data.gd")
 # Road control points per layout, before the theme's height profile is applied.
 # Layouts were checked offline: no turn tighter than 20 m radius, no two road
@@ -72,6 +76,10 @@ func build(track: int, mode: String = "cats") -> void:
 		1: _quarry()
 		2: _glitch()
 		3: _seaside()
+	if _studio_enabled():
+		_bend_markers()
+		if _course == 0: _desk_crayons()
+		if _course == 1: _trail_lanterns()
 	_start_gate()
 	for fraction in [0.125, 0.34, 0.56, 0.78, 0.93]:
 		for lane in [-5.3, 0.0, 5.3]:
@@ -146,6 +154,7 @@ func _lighting() -> void:
 	var environment := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
+	var sunset := _course == 3 and _studio_enabled()
 	var sky_material := ProceduralSkyMaterial.new()
 	if _course == 2:
 		sky_material.sky_top_color = Color("090e2e")
@@ -191,7 +200,15 @@ COLOR=pow(COLOR,vec3(2.0))*1.15;
 }
 """
 		var day_material := ShaderMaterial.new()
-		day_material.shader = day_shader
+		if sunset:
+			day_material.shader = preload("res://scripts/shore_sky.gdshader")
+			day_material.set_shader_parameter("toward_sun", SHORE_SUN.normalized())
+			env.ambient_light_color = Color("c1c8ff")
+			env.ambient_light_energy = 0.56
+			env.fog_light_color = Color("ffb399")
+			env.fog_density = 0.00058
+		else:
+			day_material.shader = day_shader
 		var cloud_noise := FastNoiseLite.new()
 		cloud_noise.seed = 5917
 		cloud_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -248,6 +265,13 @@ COLOR=pow(COLOR,vec3(2.0))*1.15;
 	env.glow_enabled = true
 	env.glow_intensity = 0.52 if _course == 2 else 0.25
 	env.glow_hdr_threshold = 1.5
+	if _course == 2 and _studio_enabled():
+		env.glow_intensity = 0.72
+		env.glow_hdr_threshold = 1.16
+		env.fog_light_color = Color("6143a0")
+		env.fog_density = 0.00072
+	elif sunset:
+		env.glow_intensity = 0.31
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.06
 	environment.environment = env
@@ -256,10 +280,14 @@ COLOR=pow(COLOR,vec3(2.0))*1.15;
 	sun.rotation_degrees = Vector3(-41.0, -34.0, 0.0)
 	sun.light_color = Color("e3dcff") if _course == 2 else Color("ffe4b3")
 	sun.light_energy = 0.72 if _course == 2 else 1.12
+	if sunset:
+		sun.basis = Basis.looking_at(-SHORE_SUN, Vector3.UP)
+		sun.light_color = Color("ffbd82")
+		sun.light_energy = 1.7
 	sun.light_angular_distance = 0.0
 	sun.shadow_blur = 0.9
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 170.0
+	sun.directional_shadow_max_distance = 100.0 if sunset else 170.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
@@ -267,6 +295,8 @@ COLOR=pow(COLOR,vec3(2.0))*1.15;
 	fill.rotation_degrees = Vector3(-35.0, 145.0, 0.0)
 	fill.light_color = Color("73baff")
 	fill.light_energy = 0.20 if _course == 2 else 0.16
+	if sunset:
+		fill.light_energy = 0.42
 	add_child(fill)
 	# Local pools of colored light give the two stylized courses the same layered
 	# depth as the supplied postcard renderings. Shadows stay on the sun only so
@@ -295,6 +325,7 @@ COLOR=pow(COLOR,vec3(2.0))*1.15;
 
 func _make_road() -> void:
 	var dirt: StandardMaterial3D
+	var surface: Material
 	var edge: StandardMaterial3D
 	if _course == 1:
 		dirt = _noise_mat("dirt", Color("b78e5e"), Color("e0b887"), 0.075)
@@ -314,12 +345,23 @@ func _make_road() -> void:
 		_add_surface_bump(dirt, 0.09, 1.2, 0.2)
 		edge = _mat("edge", Color("9c7c52"))
 	else:
-		dirt = _noise_mat("road", Color("111832"), Color("27345a"), 0.045)
-		dirt.roughness = 0.38
-		dirt.metallic = 0.34
-		_add_surface_bump(dirt, 0.15, 1.3, 0.22)
+		if _studio_enabled():
+			var wet := ShaderMaterial.new()
+			wet.shader = preload("res://scripts/neon_road.gdshader")
+			wet.set_shader_parameter("asphalt", _noise_texture(0.045))
+			wet.set_shader_parameter("grain", _bump_texture(0.15, 1.3))
+			wet.set_shader_parameter("width", road_width)
+			wet.set_shader_parameter("rail", NEON_RAIL)
+			wet.set_shader_parameter("left_light", NEON_LEFT)
+			wet.set_shader_parameter("right_light", NEON_RIGHT)
+			surface = wet
+		else:
+			dirt = _noise_mat("road", Color("111832"), Color("27345a"), 0.045)
+			dirt.roughness = 0.38
+			dirt.metallic = 0.34
+			_add_surface_bump(dirt, 0.15, 1.3, 0.22)
 		edge = _mat("edge", Color("07111f"), 0.5, 0.3)
-	_ribbon(-road_width * 0.5, road_width * 0.5, 0.0, dirt)
+	_ribbon(-road_width * 0.5, road_width * 0.5, 0.0, surface if surface else dirt)
 	_ribbon(-road_width * 0.5 - 1.1, -road_width * 0.5, -0.09, edge)
 	_ribbon(road_width * 0.5, road_width * 0.5 + 1.1, -0.09, edge)
 	var curb_a: StandardMaterial3D = _mat("curb_a", Color("e76d56") if _course != 2 else Color("27d4ed"), 0.7, 0.0, 0.0 if _course != 2 else 1.2)
@@ -344,9 +386,10 @@ func _make_road() -> void:
 				_stamp("box", sample(length - float(d), float(lane) + float(side) * 1.7) + Vector3(0, 0.055, 0), Vector3(0.12, 0.045, 4.4), dash, frame(length - float(d)))
 
 
-func _ribbon(left: float, right: float, y_offset: float, mat: StandardMaterial3D) -> void:
+func _ribbon(left: float, right: float, y_offset: float, mat: Material) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var reflective := mat is ShaderMaterial
 	var steps: int = ceili(length / 3.5)
 	for i in range(steps):
 		var d0: float = float(i) / steps * length
@@ -355,10 +398,19 @@ func _ribbon(left: float, right: float, y_offset: float, mat: StandardMaterial3D
 		var p1: Vector3 = sample(d0, right) + Vector3.UP * y_offset
 		var p2: Vector3 = sample(d1, left) + Vector3.UP * y_offset
 		var p3: Vector3 = sample(d1, right) + Vector3.UP * y_offset
+		# Share the track frame at each joint so the reflected strip flows
+		# smoothly through a bend and across the lap seam.
+		var start := frame(d0) if reflective else Basis.IDENTITY
+		var end := frame(d1) if reflective else Basis.IDENTITY
 		for vertex in [[p0, Vector2(0, d0 / 15.0)], [p2, Vector2(0, d1 / 15.0)], [p1, Vector2(1, d0 / 15.0)], [p1, Vector2(1, d0 / 15.0)], [p2, Vector2(0, d1 / 15.0)], [p3, Vector2(1, d1 / 15.0)]]:
+			if reflective:
+				var basis := start if vertex[0] == p0 or vertex[0] == p1 else end
+				st.set_normal(basis.y)
+				st.set_tangent(Plane(basis.x, 1.0))
 			st.set_uv(vertex[1])
 			st.add_vertex(vertex[0])
-	st.generate_normals()
+	if not reflective:
+		st.generate_normals()
 	var road := MeshInstance3D.new()
 	road.name = "RacingSurface_%s" % str(left).replace(".", "_")
 	road.mesh = st.commit()
@@ -482,6 +534,13 @@ func _quarry() -> void:
 		var pos: Vector3 = sample(d, -31.0)
 		_stamp("rock", pos - Vector3.UP * (pos.y + 17) * 0.5, Vector3(30, pos.y + 17, 31), rock_mats[2])
 		_waterfall(pos + Vector3.UP * 4, pos.y + 24, 13.5, frame(d))
+	if _studio_enabled() and "--studio-alpine" in OS.get_cmdline_user_args():
+		var d := 91.0
+		var base := sample(d, 35.0) - Vector3.UP * 1.5
+		if _clear_of_road(base, 29):
+			_stamp("rock", base - Vector3.UP * (base.y + 15) * 0.5, Vector3(32, base.y + 18, 29), rock_mats[2])
+			var toward := (base - sample(d-54.0)) * Vector3(1,0,1)
+			_studio_prop("alpine", base, Basis.looking_at(toward, Vector3.UP).scaled(Vector3.ONE * 0.82))
 	if _mode == "minecraft":
 		_block_tunnel(177.0, rock_mats)
 		for fraction in [0.09, 0.39, 0.71, 0.86]:
@@ -568,6 +627,11 @@ func _seaside() -> void:
 	_watchtower(length * 0.22, 26, wood, _mat("lifeguard_red", Color("e2574c")))
 	_watchtower(length * 0.66, -27, wood, _mat("lifeguard_red", Color("e2574c")))
 	_balloon(Vector3(80, 120, -60), Color("f4a259"))
+	if _studio_enabled():
+		_coastal_horizon()
+		_festival_lights()
+		_balloon(Vector3(-128, 73, -88), Color("ef634d"))
+		_balloon(Vector3(-107, 56, -158), Color("41bdce"))
 
 
 func _palm(base: Vector3, s: float) -> void:
@@ -611,6 +675,9 @@ func _sailboat(at: Vector3, heading: float) -> void:
 
 
 func _lighthouse(base: Vector3) -> void:
+	if _studio_enabled():
+		_studio_prop("wharf", base, Basis.looking_at(base, Vector3.UP).scaled(Vector3.ONE * 1.42))
+		return
 	var white := _mat("lighthouse_white", Color("f5f1e6"))
 	var red := _mat("lighthouse_red", Color("d9473f"))
 	_stamp("rock", base + Vector3.UP * 2.0, Vector3(26, 6, 24), _mat("lighthouse_rock", Color("8d8a80")))
@@ -698,15 +765,19 @@ func _lake(height: float = -19.0) -> void:
 	if _mode == "minecraft":
 		_stamp("box", Vector3(0, height - 1.0, 0), Vector3(1900, 2, 1900), _mat("water", Color("267ead"), 0.22, 0.15))
 		return
-	var shader := Shader.new()
-	shader.code = """shader_type spatial;
+	var mat := ShaderMaterial.new()
+	if _course == 3 and _studio_enabled():
+		mat.shader = preload("res://scripts/shore_water.gdshader")
+		mat.set_shader_parameter("toward_sun", SHORE_SUN.normalized())
+	else:
+		var shader := Shader.new()
+		shader.code = """shader_type spatial;
 uniform float flow_time=0.0;
 varying vec3 world_pos;
 void vertex(){world_pos=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;}
 void fragment(){vec2 p=world_pos.xz;float a=sin(p.x*0.54+p.y*0.32+flow_time*0.9);float b=sin(p.x*-0.36+p.y*0.66+flow_time*1.3);float c=sin(p.x*1.23+p.y*0.47+flow_time*1.7);NORMAL_MAP=normalize(vec3(a*0.18+c*0.035,b*0.18,1.0))*0.5+0.5;ALBEDO=vec3(0.025,0.15,0.19)*(0.93+(a+b)*0.035);METALLIC=0.3;ROUGHNESS=0.17;SPECULAR=0.7;}
 """
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
+		mat.shader = shader
 	_animated_materials.append(mat)
 	var lake := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
@@ -926,15 +997,16 @@ func _bunting(d: float, height: float, count: int) -> void:
 
 func _balloon(p: Vector3, color: Color) -> void:
 	var mat := _mat("balloon_%s" % color.to_html(), color)
+	var festival := _course == 3 and _studio_enabled()
 	_stamp("sphere", p, Vector3(22, 29, 22), mat)
-	_stamp("sphere", p + Vector3(0, 0, 9.5), Vector3(13, 14, 2), _mat("balloon_cream", Color("f3dfb3")))
+	_stamp("sphere", p + Vector3(0, 0, 10.4 if festival else 9.5), Vector3(13, 13, 2.8) if festival else Vector3(13, 14, 2), _mat("balloon_cream", Color("f3dfb3")))
 	for side in [-1.0, 1.0]:
 		_stamp("pine", p + Vector3(float(side) * 4, 5, 10.8), Vector3(4, 5, 1), _mat("balloon_ink", Color("5d4436")))
-		_stamp("sphere", p + Vector3(float(side) * 2.8, 0.5, 11.2), Vector3(1.5, 2, 0.5), _mat("balloon_ink", Color("5d4436")))
-	_stamp("sphere", p + Vector3(0, -2.2, 11.2), Vector3(1.8, 1.2, 0.5), _mat("balloon_ink", Color("5d4436")))
+		_stamp("sphere", p + Vector3(float(side) * 2.8, 0.5, 11.8 if festival else 11.2), Vector3(1.5, 2, 0.5), _mat("balloon_ink", Color("5d4436")))
+	_stamp("sphere", p + Vector3(0, -2.2, 11.8 if festival else 11.2), Vector3(1.8, 1.2, 0.5), _mat("balloon_ink", Color("5d4436")))
 	_stamp("box", p - Vector3.UP * 21, Vector3(7, 5, 7), _mat("basket", Color("9b6839")))
 	for side in [-1.0, 1.0]:
-		_beam(p + Vector3(float(side) * 5, -11, 0), p + Vector3(float(side) * 3.2, -20, 0), 0.16, _mat("rope", Color("dfc790")))
+		_beam(p + Vector3(float(side) * 5, -11, 0), p + Vector3(float(side) * 3.2, -20, 0), 0.43 if festival else 0.16, _mat("rope", Color("dfc790")))
 
 
 func _desktop() -> void:
@@ -959,10 +1031,13 @@ func _desktop() -> void:
 	_stamp("box", Vector3(0, DESKTOP_SHEET_TOP - 0.5, 0), Vector3(900, 1, 950), paper)
 	var rail_dark := _mat("desk_barrier_dark", Color("945c38"))
 	var rail_light := _mat("desk_barrier_light", Color("d8a65b"))
+	# The cardboard supports previously ended exactly on the paper ribbon.
+	# Recess the top below both shoulders, including through grade changes.
+	var support_depth := 1.88 if _studio_enabled() else 1.5
 	for i in range(int(length / 12)):
 		var d: float = i * 12.0
 		var p: Vector3 = sample(d)
-		_stamp("box", p - Vector3.UP * 1.5, Vector3(21, 3, 13), _mat("cardboard", Color("b99a6c")), frame(d))
+		_stamp("box", p - Vector3.UP * support_depth, Vector3(21, 3, 13), _mat("cardboard", Color("b99a6c")), frame(d))
 		# A post every 24 m keeps the rail sturdy without a dense comb of thin
 		# silhouettes crawling across the horizon in the chase camera.
 		if i % 2 == 0:
@@ -1016,7 +1091,7 @@ func _desktop() -> void:
 	_sign(length * 0.69, -18, "GOOD IDEAS\nGO FAST", Color("eebac4"), 12, 8)
 	_sign(length * 0.16, 28, "NO. 2 PENCIL\nNO. 1 PAWS", Color("e7bd76"), 12, 8)
 	_sign(length * 0.83, -28, "ERASER? NEVER.\nWE RACE CLEAN.", Color("a9d7de"), 14, 8)
-	_bunting(115, 10, 9)
+	if not _studio_enabled(): _bunting(115, 10, 9)
 	_bunting(length * 0.55, 11, 9)
 	# Two oversized ruler checkpoints give the desk circuit a clear visual
 	# rhythm and friendly jokes as the scenery changes.
@@ -1030,7 +1105,9 @@ func _desktop() -> void:
 		for side in [-1.0, 1.0]:
 			var note_p: Vector3 = sample(marker_d, float(side) * 26.0) + Vector3.UP * 0.85
 			_stamp("box", note_p, Vector3(15, 0.18, 10), _mat("sticky_%d" % int(fraction * 100), [Color("e8a1ad"), Color("e5c05b"), Color("82bdd2")][int(fraction * 100) % 3]), marker_basis * Basis.from_euler(Vector3(0.0, 0.0, 0.035 * side)))
-		_stamp("box", sample(marker_d) + Vector3.UP * 1.15, Vector3(20.0, 0.20, 1.2), ruler, marker_basis)
+		# Seat the ruler on the paper. A floating bar read like an obstacle.
+		var rise := -0.055 if _studio_enabled() else 1.15
+		_stamp("box", sample(marker_d) + Vector3.UP * rise, Vector3(20.0, 0.20, 1.2), ruler, marker_basis)
 
 
 func _dojo_mountain_horizon() -> void:
@@ -1053,8 +1130,43 @@ func _dojo_mountain_horizon() -> void:
 			_tree(tree_position, 0.72 + float(i % 3) * 0.12)
 
 
+func _studio_enabled() -> bool:
+	var args := OS.get_cmdline_user_args()
+	return _mode == "cats" and "--legacy-art=world" not in args and "--legacy-art=both" not in args
+
+
+func _studio_prop(asset: String, at: Vector3, basis: Basis) -> void:
+	var key := "studio_" + asset
+	if not _meshes.has(key):
+		var source: Node3D = load("res://assets/studio/%s.glb" % asset).instantiate()
+		var part: MeshInstance3D = source.find_children("*", "MeshInstance3D", true, false)[0]
+		_meshes[key] = part.mesh
+		source.free()
+	var tile := "%s:%d:%d" % [key, floori(at.x/120.0), floori(at.z/120.0)]
+	if not _batches.has(tile):
+		var material: Material
+		if asset == "beacon":
+			if not _materials.has(key):
+				var neon := ShaderMaterial.new()
+				neon.shader = preload("res://scripts/studio_beacon.gdshader")
+				_animated_materials.append(neon)
+				_materials[key] = neon
+			material = _materials[key]
+		else:
+			var enamel := _mat("studio_enamel", Color.WHITE, 0.69)
+			enamel.vertex_color_use_as_albedo = true
+			material = enamel
+		_batches[tile] = {"mesh":_meshes[key], "material":material, "transforms":[], "shape":key}
+	_batches[tile].transforms.append(Transform3D(basis, at))
+
+
 func _pencil_pit(distance: float, lane: float) -> void:
 	var center: Vector3 = sample(distance, lane)
+	if _studio_enabled():
+		var away := center - sample(distance - 80.0)
+		away.y = 0
+		_studio_prop("pit", center, Basis.looking_at(away, Vector3.UP))
+		return
 	_mug(center, 1.55, Color("78aebe"), "")
 	for i in range(7):
 		var offset := Vector3((float(i) - 3.0) * 3.2, 48.0 + float(i % 2) * 3.0, 0.0)
@@ -1075,6 +1187,11 @@ func _upright_pencil(base: Vector3, height: float, color_index: int) -> void:
 func _stationery_gate(distance: float, title: String, accent: Color, label_name: String) -> void:
 	var center: Vector3 = sample(distance)
 	var basis: Basis = frame(distance)
+	if _studio_enabled():
+		var upright := Basis.looking_at(-basis.z * Vector3(1,0,1), Vector3.UP)
+		_studio_prop("gate", center, upright)
+		_label(title, center + Vector3.UP * 18.3 + upright.z * 1.22, upright, 0.0165 if "\n" in title else 0.031, Color("30213a"), 16.7, label_name)
+		return
 	var wood: StandardMaterial3D = _mat("ruler_gate_wood", Color("79543c"))
 	var paint: StandardMaterial3D = _mat("ruler_gate_accent_%s" % accent.to_html(), accent)
 	var brass: StandardMaterial3D = _mat("ruler_gate_brass", Color("f2cf7c"), 0.35, 0.2)
@@ -1131,7 +1248,132 @@ func _mug(p: Vector3, s: float, color: Color, text: String) -> void:
 		var b: float = float(i + 1) / 20 * TAU
 		_beam(p + Vector3(cos(a) * 7 + 16, sin(a) * 11 + 17, 0) * s, p + Vector3(cos(b) * 7 + 16, sin(b) * 11 + 17, 0) * s, 2.4 * s, ceramic)
 	if not text.is_empty():
-		_label(text, p + Vector3(0, 19, 13.7) * s, Basis.IDENTITY, 0.115 * s, Color("514138"))
+		_label(text, p + Vector3(0, 19, 13.7) * s, Basis.IDENTITY, 0.115 * s, Color("514138"), 21.0 * s if _studio_enabled() else 0.0)
+
+
+# Cluster oversized striped crayons at the ruler gates and long straights.
+func _desk_crayons() -> void:
+	var colors := [Color("f76d53"), Color("12afbd"), Color("ffc537"), Color("9566c1")]
+	var band := _mat("crayon_band", Color("303047"))
+	for start in [100.0, length * 0.32, length * 0.60, length * 0.85]:
+		for side in [-1, 1]:
+			for j in 3:
+				var p := sample(start + j * 6.0, side * (23.0 + 3.5 * sin(j * 2.0)))
+				if not _clear_of_road(p, 15.0): continue
+				p.y = DESKTOP_SHEET_TOP
+				var h := 12.5 + 5.0 * sin(j * 1.8) + (sample(start).y - p.y)
+				var k := posmod(j + side + int(start), colors.size())
+				var wax := _mat("wax%d" % k, colors[k], 0.42)
+				_stamp("cylinder", p + Vector3.UP * h * 0.5, Vector3(4.6, h, 4.6), wax)
+				_stamp("pine", p + Vector3.UP * (h + 2.2), Vector3(4.1, 4.6, 4.1), wax)
+				for stripe in [1.5, 2.5]:
+					_stamp("cylinder", p + Vector3.UP * (h - stripe), Vector3(4.7, 0.44, 4.7), band)
+
+
+func _trail_lanterns() -> void:
+	var bronze := _mat("lamp_bronze", Color("503332"), 0.45, 0.4)
+	var wick := _mat("lamp_glass", Color("ffaf36"), 0.3, 0, 3.3)
+	# Match the existing 12 m timber posts on bridges and at the cat tunnel.
+	for i in range(2, int(length / 12), 2):
+		var d := i * 12.0
+		if not _is_bridge(d) and absf(d - 177.0) > 83.0: continue
+		for side in [-1, 1]:
+			var p := sample(d, side * 10.5) + Vector3.UP * 4.1
+			_stamp("cylinder", p, Vector3(1.25, 0.4, 1.25), bronze)
+			_stamp("hex", p + Vector3.UP * 1.1, Vector3(1.06, 1.84, 1.06), wick)
+			_stamp("pine", p + Vector3.UP * 2.46, Vector3(2.0, 1.1, 2.0), bronze)
+			for edge in [-1, 1]:
+				_stamp("box", p + frame(d).x * edge * 0.5 + Vector3.UP * 1.1, Vector3(0.12, 1.9, 0.32), bronze, frame(d))
+
+
+# Place signs from the direction of travel so reversed layouts point to the
+# correct side. The three strokes sit on the OUTSIDE of the upcoming bend.
+func _bend_markers() -> void:
+	var night := _course == 2
+	var board := _mat("bend_ink", Color("131b32"))
+	var arrow := _mat("bend_arrow", Color("77f5ff") if night else Color("ffcf32"), 0.6, 0, 1.65 if night else 0.48)
+	var last := -80.0
+	for i in range(2, int(length / 12) - 2):
+		var d := i * 12.0
+		var turn := frame(d).x.dot(tangent(d + 32))
+		if absf(turn) < 0.43 or d - last < 75.0: continue
+		var side := signf(turn)
+		var center := sample(d + 20, -side * 12.6)
+		if not _clear_of_road(center, 10.0): continue
+		last = d
+		var basis := frame(d + 20).rotated(Vector3.UP, side * 0.52)
+		var top := center + Vector3.UP * 4.2
+		_stamp("box", center + Vector3.UP * 1.8, Vector3(0.34, 4.6, 0.36), board, basis)
+		_stamp("box", top, Vector3(6.0, 3.1, 0.36), board, basis)
+		for x in [-1.8, 0.0, 1.8]:
+			for y in [-1, 1]:
+				var tilt := Basis(Vector3.BACK, side * y * 0.73)
+				_stamp("box", top + basis * Vector3(x, y * 0.52, 0.23), Vector3(0.53, 1.69, 0.12), arrow, basis * tilt)
+
+
+func _neon_arcade(dark: StandardMaterial3D, cyan: StandardMaterial3D, pink: StandardMaterial3D) -> void:
+	# Illuminated steel ribs lead into the two portal districts. Leave the
+	# centre open so the actual portal, pickups and turn remain visible.
+	for gate in [0.13, 0.53]:
+		for i in 3:
+			var d: float = length * gate - 68.0 + 13.0 * i
+			var basis := frame(d)
+			for side in [-1.0, 1.0]:
+				var foot := sample(d, side * 12.0)
+				var elbow := foot + Vector3.UP * 10.5
+				var tip: Vector3 = elbow - basis.x * side * 6.7 + Vector3.UP * 5.2
+				var trim := cyan if side < 0 else pink
+				_beam(foot - Vector3.UP * 2.5, elbow, 1.55, dark)
+				_beam(elbow, tip, 1.55, dark)
+				var lip := basis.z * 0.74
+				_beam(foot + lip, elbow + lip, 0.31, trim)
+				_beam(elbow + lip, tip + lip, 0.31, trim)
+				_stamp("box", tip, Vector3(1.1, 0.95, 1.8), trim, basis)
+				if i < 2:
+					_beam(tip, sample(d + 13, side * 5.3) + Vector3.UP * 15.7, 0.56, dark)
+
+
+func _coastal_horizon() -> void:
+	# Outcrops in the open sea keep the sunset visible above the causeway.
+	var stone := _mat("sea_stack", Color("967377"))
+	var grass := _mat("coast_grass", Color("669262"))
+	for i in 9:
+		var angle := TAU * i / 9.0 - 0.49
+		var basis := Basis(Vector3.UP, angle)
+		var base := basis.z * 423.0
+		var height := 45.0 + 18.0 * cos(4.0 * angle)
+		for j in 5:
+			var center := base + basis.x * (j - 2) * 24.0 + basis.z * sin(j * 4.0) * 13.0
+			var h := height * (0.43 + 0.73 * sin(j * 0.86 + 0.2))
+			if h < 8 or not _clear_of_road(center, 55): continue
+			_stamp("rock", center + Vector3.UP * (h * 0.5 - 4.0), Vector3(56, h + 8, 66), stone, basis)
+			_stamp("rock", center + Vector3.UP * (h - 2.0), Vector3(33, 9, 38), grass, basis)
+	# Closer sails give the water a sense of scale from the chase camera.
+	for i in 9:
+		var d := length * (0.117 + i * 0.108)
+		var ship := sample(d, -56.0 if i % 2 == 0 else 68.0)
+		if not _clear_of_road(ship, 34): continue
+		ship.y = -0.5
+		_sailboat(ship, i * 0.7 + 1.2)
+
+
+func _festival_lights() -> void:
+	var cable := _mat("festival_cable", Color("47364a"))
+	var gold := _mat("festival_light", Color("ffb34c"), 0.36, 0, 4.2)
+	var pearl := _mat("festival_pearl", Color("ffebae"), 0.36, 0, 3.2)
+	for start in [110.0, length * 0.5]:
+		for side in [-1, 1]:
+			var previous := sample(start, side * 13.0) + Vector3.UP * 11
+			for i in range(1, 19):
+				var d: float = start + i * 3.0
+				var base := sample(d, side * 13.0)
+				var height := 11.0 - 2.8 * sin(PI * (i % 6) / 6.0)
+				var point := base + Vector3.UP * height
+				if i % 6 == 0:
+					_stamp("cylinder", base + Vector3.UP * 5.0, Vector3(0.38, 13, 0.38), cable)
+				_beam(previous, point, 0.11, cable)
+				_stamp("sphere", point - Vector3.UP * 0.36, Vector3(0.61, 0.85, 0.61), gold if i % 2 else pearl)
+				previous = point
 
 
 func _glitch() -> void:
@@ -1139,8 +1381,8 @@ func _glitch() -> void:
 	dark.roughness = 0.43
 	dark.metallic = 0.48
 	_add_surface_bump(dark, 0.12, 1.0, 0.18)
-	var cyan := _mat("cyan", Color("28cde3"), 0.26, 0.3, 2.45)
-	var pink := _mat("pink", Color("e755bc"), 0.26, 0.3, 2.25)
+	var cyan := _mat("cyan", NEON_LEFT, 0.26, 0.3, 2.45)
+	var pink := _mat("pink", NEON_RIGHT, 0.26, 0.3, 2.25)
 	var purple := _mat("purple", Color("6f53cc"), 0.33, 0.2, 1.18)
 	_stamp("box", Vector3(0, -42, 0), Vector3(2200, 2, 2200), _mat("abyss", Color("06091c"), 0.4, 0.4))
 	for i in range(int(length / 8)):
@@ -1148,13 +1390,18 @@ func _glitch() -> void:
 		var p: Vector3 = sample(d)
 		_stamp("box", p - Vector3.UP * 2, Vector3(23, 3.8, 8.2), dark, frame(d))
 		for side in [-1.0, 1.0]:
-			var edge: Vector3 = sample(d, float(side) * 10.3)
+			var edge: Vector3 = sample(d, float(side) * NEON_RAIL.x)
 			_stamp("box", edge + Vector3.UP * 1.0, Vector3(0.7, 2.5, 8.2), _mat("rail", Color("284160"), 0.4, 0.5), frame(d))
-			_stamp("box", edge + Vector3.UP * 2.4, Vector3(0.8, 0.22, 8.3), cyan if side < 0 else pink, frame(d))
+			_stamp("box", edge + Vector3.UP * NEON_RAIL.y, Vector3(0.8, 0.22, 8.3), cyan if side < 0 else pink, frame(d))
 			if i % 3 == 0:
 				_stamp("box", edge + Vector3.UP * 3, Vector3(1.2, 3.7, 0.9), purple, frame(d))
 		if i % 6 == 0:
 			_stamp("box", p - Vector3.UP * (p.y + 40) * 0.5, Vector3(6, p.y + 40, 7), dark, frame(d))
+	var facade: ShaderMaterial
+	if _studio_enabled():
+		facade = ShaderMaterial.new()
+		facade.shader = preload("res://scripts/neon_tower.gdshader")
+		_neon_arcade(dark, cyan, pink)
 	# Build the skyline as seven deliberate neighborhoods that follow the route.
 	# Each bank faces inward, creating a readable neon canyon with clear gaps for
 	# the road and its landmarks. The previous uniform scatter looked noisy and
@@ -1175,10 +1422,11 @@ func _glitch() -> void:
 				var h: float = _rng.randf_range(76.0, 205.0) + (18.0 if building_index == district % 4 else 0.0)
 				var w: float = _rng.randf_range(10.0, 18.0)
 				var depth: float = _rng.randf_range(13.0, 22.0)
-				var tower_mat: StandardMaterial3D = dark if (district + building_index) % 3 != 0 else purple
+				var tower_mat: Material = facade if facade else (dark if (district + building_index) % 3 != 0 else purple)
 				var cap_mat: StandardMaterial3D = cyan if (district + building_index) % 3 == 0 else pink if building_index % 2 == 0 else purple
 				_stamp("box", p + Vector3.UP * h * 0.5, Vector3(w, h, depth), tower_mat, basis)
 				_stamp("box", p + Vector3.UP * (h + 0.5), Vector3(w + 1.6, 1.1, depth + 1.6), cap_mat, basis)
+				if facade: continue
 				# Only the road-facing façade gets windows; the quieter backs keep
 				# the skyline from becoming a grid of tiny lights.
 				var inward_x: float = -float(side) * (w * 0.5 + 0.16)
@@ -1194,6 +1442,9 @@ func _glitch() -> void:
 		var pylon_basis: Basis = frame(d)
 		for side in [-1.0, 1.0]:
 			var pylon_p: Vector3 = sample(d, float(side) * 28.0)
+			if _studio_enabled() and i == 0:
+				_studio_prop("beacon", pylon_p, pylon_basis.rotated(Vector3.UP, -float(side) * 0.39))
+				continue
 			_stamp("box", pylon_p + Vector3.UP * 21.0, Vector3(5.4, 42.0, 5.4), dark, pylon_basis)
 			for level in range(4):
 				var level_p: Vector3 = pylon_p + Vector3.UP * (9.0 + level * 8.0)
@@ -1380,6 +1631,12 @@ func _texture_mat(key: String, path: String, tint: Color = Color.WHITE) -> Stand
 
 
 func _add_surface_bump(material: StandardMaterial3D, frequency: float, strength: float, normal_scale: float) -> void:
+	material.normal_enabled = true
+	material.normal_texture = _bump_texture(frequency, strength)
+	material.normal_scale = normal_scale
+
+
+func _bump_texture(frequency: float, strength: float) -> NoiseTexture2D:
 	var noise := FastNoiseLite.new()
 	noise.seed = 1831
 	noise.frequency = frequency
@@ -1391,15 +1648,10 @@ func _add_surface_bump(material: StandardMaterial3D, frequency: float, strength:
 	texture.noise = noise
 	texture.as_normal_map = true
 	texture.bump_strength = strength
-	material.normal_enabled = true
-	material.normal_texture = texture
-	material.normal_scale = normal_scale
+	return texture
 
 
-func _noise_mat(key: String, low: Color, high: Color, frequency: float) -> StandardMaterial3D:
-	if _materials.has(key):
-		return _materials[key] as StandardMaterial3D
-	var mat: StandardMaterial3D = _mat(key, Color.WHITE)
+func _noise_texture(frequency: float) -> NoiseTexture2D:
 	var noise := FastNoiseLite.new()
 	noise.seed = 1719
 	noise.frequency = frequency
@@ -1409,6 +1661,14 @@ func _noise_mat(key: String, low: Color, high: Color, frequency: float) -> Stand
 	texture.height = 256
 	texture.seamless = true
 	texture.noise = noise
+	return texture
+
+
+func _noise_mat(key: String, low: Color, high: Color, frequency: float) -> StandardMaterial3D:
+	if _materials.has(key):
+		return _materials[key] as StandardMaterial3D
+	var mat: StandardMaterial3D = _mat(key, Color.WHITE)
+	var texture := _noise_texture(frequency)
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray([low.srgb_to_linear(), high.srgb_to_linear()])
 	texture.color_ramp = gradient
@@ -1513,12 +1773,12 @@ func _mesh(shape: String) -> Mesh:
 	return mesh
 
 
-func _stamp(shape: String, p: Vector3, size: Vector3, material: StandardMaterial3D, basis: Basis = Basis.IDENTITY) -> void:
+func _stamp(shape: String, p: Vector3, size: Vector3, material: Material, basis: Basis = Basis.IDENTITY) -> void:
 	var actual_shape: String = shape
 	if shape == "rock":
 		var organic_shape: String = "cliff" if size.y > maxf(size.x, size.z) * 0.72 else "boulder"
 		actual_shape = "box" if _mode == "minecraft" else organic_shape + str(posmod(int(p.x * 0.7 + p.z * 0.3), 3))
-		material.vertex_color_use_as_albedo = true
+		(material as StandardMaterial3D).vertex_color_use_as_albedo = true
 	# Pebble-sized spheres and twig-thin cylinders are a few pixels on screen;
 	# they use coarse meshes so thousands of them stay cheap.
 	if shape == "sphere" and maxf(size.x, maxf(size.y, size.z)) < 1.5:

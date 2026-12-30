@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Render smoke test from source: every release case under the Forward+ renderer.
 
-Runs on Linux with xvfb and a Vulkan driver (Mesa lavapipe works without a GPU).
+Runs on macOS with Metal or Linux with xvfb and a Vulkan driver.
 It checks that each case exits cleanly, reaches its expected QA state, logs no
 errors and writes a screenshot. It does not replace tools/test_release.py, which
 tests the packaged Mac app under Metal.
 """
-import argparse, ast, concurrent.futures, os, re, subprocess, tempfile
+import argparse, ast, concurrent.futures, os, re, subprocess, sys, tempfile
 from pathlib import Path
 ROOT = str(Path(__file__).resolve().parents[1])
 parser = argparse.ArgumentParser()
-parser.add_argument("--godot", help="Path to a Linux Godot 4.7.2 binary; runs the project from source")
+parser.add_argument("--godot", help="Path to a Godot 4.7.2 binary; runs the project from source")
 parser.add_argument("--app", help="Path to an exported Linux build to test in place of the source project")
 parser.add_argument("--out", default=tempfile.mkdtemp(prefix="doodle-render-"), help="Folder for screenshots and logs")
 parser.add_argument("--jobs", type=int, default=2)
@@ -28,7 +28,9 @@ sel = args.case
 def run(case):
     name, screen, mode, course, character = case
     difficulty = 4 if name in ("track_hard", "quarry_hard") else 2
-    cmd = ["xvfb-run", "-a", "-s", "-screen 0 %sx24" % args.size, *LAUNCH, "--rendering-driver", "vulkan", "--audio-driver", "Dummy",
+    native = sys.platform == "darwin"
+    display = [] if native else ["xvfb-run", "-a", "-s", "-screen 0 %sx24" % args.size]
+    cmd = [*display, *LAUNCH, "--rendering-driver", "metal" if native else "vulkan", "--audio-driver", "Dummy",
            "--resolution", args.size, "--", "--qa", "--qa-screen=" + screen, "--qa-mode=" + mode, "--qa-course=%d" % course,
            "--qa-character=%d" % character, "--qa-difficulty=%d" % difficulty, "--qa-distance=%d" % (420 if name.endswith(("esses_race", "pass_race", "switchback_race", "note_race", "sweep_race", "drift_race", "rewind_race")) else 65), "--qa-output=%s/%s.png" % (OUT, name), "--qa-quit"]
     if name.startswith("split_screen"): cmd.append("--qa-players=2")

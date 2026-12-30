@@ -2,6 +2,8 @@ extends RefCounted
 ## Fixed-step arcade handling on a continuous 3D road surface. Rendering has no say in race results.
 const Data = preload("res://scripts/rally_data.gd")
 const LAPS := 3
+const DRAFT_TIME := 1.0
+const BOOST_COST := 30.0
 const ITEMS := ["fish", "yarn", "turbo", "bubble", "purrquake", "feather_fan", "treat_trail", "paw_parry"]
 # Includes the enlarged kitten's measured animated lean envelope (1.673 m half-width).
 const KART_HALF_WIDTH := 1.70
@@ -61,6 +63,8 @@ func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "
 			"speed": 0.0, "angle": 0.0, "steer": 0.0, "boost": 100.0, "turbo": 0.0,
 			"drift": 0.0, "drift_direction": 0.0, "drifting": false, "hop": 0.0,
 			"hop_timer": 0.0, "stun": 0.0, "shield": 0.0, "parry": 0.0, "item": "", "finish_time": -1.0,
+			"draft": 0.0, "draft_cooldown": 0.0, "lap_clean": true, "splits": [],
+			"skills": {"drifts":0, "supers":0, "pads":0, "items":0, "clean":0, "drafts":0},
 			"lap": 1, "last_lap_at": 0.0, "lap_time": 0.0, "best_lap": -1.0,
 			"ai_item_time": 3.0 + i * 1.7, "pad_cooldown": 0.0, "bump_cooldown": 0.0,
 			"position": Vector3.ZERO, "yaw": 0.0, "coins": 0})
@@ -86,6 +90,10 @@ func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
 	for r in racers:
 		start_distances.append(float(r.distance))
 		_store_previous(r)
+	# Charge from the same pre-movement snapshot for every local player.
+	if racers.size() > 1:
+		for h in humans:
+			if float(racers[h].finish_time) < 0: _draft_step(h, dt)
 	for i in range(racers.size()):
 		var r := racers[i]
 		if float(r.finish_time) >= 0: continue
@@ -102,6 +110,8 @@ func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
 		else: _ai_step(r, i, dt)
 		var safe_lane := road_half - lateral_extent(float(r.angle))
 		if absf(float(r.lane)) > safe_lane:
+			r.lap_clean = false
+			r.draft = 0.0
 			r.lane = clampf(float(r.lane), -safe_lane, safe_lane)
 			r.angle = -signf(float(r.lane)) * 0.10
 			if float(r.bump_cooldown) <= 0:
@@ -118,17 +128,21 @@ func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
 		_check_hazards(r, i)
 		var new_lap := clampi(int(maxf(0, float(r.distance)) / track_length) + 1, 1, LAPS + 1)
 		if new_lap > int(r.lap):
-			r.lap_time = race_time - float(r.last_lap_at)
-			r.last_lap_at = race_time
+			var line := (new_lap - 1) * track_length
+			var fraction := clampf((line - old_d) / maxf(float(r.distance) - old_d, .00001), 0, 1)
+			var crossing := race_time - dt + dt * fraction
+			r.lap_time = crossing - float(r.last_lap_at)
+			r.last_lap_at = crossing
+			r.splits.append(r.lap_time)
+			if r.lap_clean: r.skills.clean += 1
+			r.lap_clean = true
 			if float(r.best_lap) < 0 or float(r.lap_time) < float(r.best_lap): r.best_lap = r.lap_time
 			r.lap = new_lap
-			if i < humans and new_lap <= LAPS:
+			if new_lap > LAPS:
+				r.finish_time = crossing
+				r.distance = track_length * LAPS
+			elif i < humans:
 				events.append({"kind": "lap", "text": "FINAL LAP!" if new_lap == LAPS else "LAP %d / %d" % [new_lap, LAPS], "player": i})
-		if float(r.distance) >= track_length * LAPS:
-			var forward_distance := float(r.distance) - old_d
-			var fraction := clampf((track_length * LAPS - old_d) / maxf(forward_distance, .00001), 0, 1)
-			r.finish_time = race_time - dt + dt * fraction
-			r.distance = track_length * LAPS
 	_update_transforms()
 	for i in range(humans):
 		if bool(_controls_of(i).get("reset", false)):
@@ -143,18 +157,40 @@ func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
 func _controls_of(index: int) -> Dictionary:
 	return _extra_controls[index] if index < _extra_controls.size() and _extra_controls[index] is Dictionary else {}
 
+func _draft_step(index: int, dt: float) -> void:
+	var r := racers[index]
+	r.draft_cooldown = maxf(0, float(r.draft_cooldown) - dt)
+	if r.draft_cooldown > 0 or r.speed < 18.0 or r.stun > 0 or r.turbo > 0 or _controls_of(index).get("reset", false):
+		r.draft = 0.0
+		return
+	var following := false
+	for other in racers:
+		if other.finish_time >= 0 or other.speed < 18.0 or absf(other.lane - r.lane) > 1.65: continue
+		var gap := fposmod(other.distance - r.distance, track_length)
+		if gap > 4.0 and gap < 17.0:
+			following = true
+			break
+	r.draft = maxf(0, float(r.draft) + dt * (1.0 if following else -2.5))
+	if r.draft >= DRAFT_TIME:
+		r.draft = 0.0
+		r.draft_cooldown = 5.0
+		r.skills.drafts += 1
+		r.turbo = 0.95
+		events.append({"kind":"boost", "text":"SLIPSTREAM!", "player":index})
+
 func _player_step(r: Dictionary, controls: Dictionary, dt: float, index: int = 0) -> void:
 	var steer := clampf(float(controls.get("steer", 0)), -1, 1)
 	var throttle := clampf(float(controls.get("throttle", 0)), 0, 1)
 	var brake := clampf(float(controls.get("brake", 0)), 0, 1)
 	var wants_drift := bool(controls.get("drift", false)) and float(r.speed) > 10
 	var character := int(r.character)
-	if bool(controls.get("boost", false)) and float(r.boost) >= 30 and float(r.stun) <= 0:
-		r.boost = float(r.boost) - 30
+	if bool(controls.get("boost", false)) and float(r.boost) >= BOOST_COST and float(r.stun) <= 0:
+		r.boost = float(r.boost) - BOOST_COST
 		r.turbo = maxf(float(r.turbo), 1.65)
 		events.append({"kind": "boost", "text": "PAW POWER!", "player": index})
 	if bool(controls.get("item", false)): _use_item(index)
 	if bool(controls.get("reset", false)):
+		r.lap_clean = false
 		r.lane = 0.0
 		r.angle = 0.0
 		r.speed = 8.0
@@ -168,6 +204,8 @@ func _player_step(r: Dictionary, controls: Dictionary, dt: float, index: int = 0
 		if float(r.drift_direction) == 0: r.drift_direction = signf(steer)
 	elif not wants_drift and bool(r.drifting):
 		if float(r.drift) >= 0.75:
+			r.skills.drifts += 1
+			if float(r.drift) >= 1.6: r.skills.supers += 1
 			r.turbo = maxf(float(r.turbo), 1.65 if float(r.drift) >= 1.6 else 0.85)
 			r.boost = minf(100, float(r.boost) + 10)
 			events.append({"kind": "drift", "text": "SUPER MINI-TURBO!" if float(r.drift) >= 1.6 else "MINI-TURBO!", "player": index})
@@ -294,6 +332,7 @@ func _check_pickups(r: Dictionary, index: int, old_d: float) -> void:
 		for pad in world.boost_spots:
 			if absf(float(r.lane) - float(pad.lane)) < 3.0 and _crossed(old_d, float(r.distance), float(pad.distance)):
 				r.turbo = maxf(float(r.turbo), 1.4)
+				r.skills.pads += 1
 				r.pad_cooldown = 1.0
 				r.hop_timer = 0.55
 				if index < humans: events.append({"kind": "boost", "text": "BOOST STRIP!", "player": index})
@@ -306,6 +345,7 @@ func _use_item(index: int) -> void:
 	var r := racers[index]
 	var item := str(r.item)
 	if item.is_empty(): return
+	r.skills.items += 1
 	r.item = ""
 	match item:
 		"turbo":

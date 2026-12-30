@@ -1,0 +1,23 @@
+[
+  {
+    "course": 0,
+    "distance": 308.134946362989,
+    "draws": 921,
+    "frames": 420,
+    "instances": 2237,
+    "load_ms": 444.778,
+    "materials": 142,
+    "median_ms": 16.66,
+    "nodes": 2279,
+    "objects": 1760,
+    "p95_ms": 17.229,
+    "players": 1,
+    "quality": 1,
+    "race_pipelines": 1,
+    "samples": 360,
+    "scale": 0.899999976158142,
+    "texture_bytes": -1558873344,
+    "triangles": 389131,
+    "warm_pipelines": 71
+  }
+]

@@ -41,6 +41,7 @@ func _run() -> void:
 	_test_handling()
 	_test_boundaries_and_reset()
 	_test_drift_and_boost()
+	_test_slipstream()
 	_test_pickups_and_pads()
 	_test_items_hits_and_hazards()
 	_test_bumps_and_standings()
@@ -181,12 +182,14 @@ func _test_drift_and_boost() -> void:
 	_expect(sim.racers[0].drifting and sim.racers[0].drift >= 0.99, "holding drift while turning builds charge")
 	sim.tick(STEP, {"throttle": 1.0})
 	_expect(sim.racers[0].turbo >= 0.84 and sim.racers[0].drift == 0, "releasing charged drift awards mini-turbo and clears charge")
+	_expect(sim.racers[0].skills.drifts == 1 and sim.racers[0].skills.supers == 0, "a regular drift only counts toward drift boosts")
 	_expect(_has_event(sim, "drift"), "mini-turbo produces a drift event")
 	var specialist: RefCounted = _isolated(4)
 	specialist.racers[0].speed = 30.0
 	_tick_for(specialist, 1.5, {"throttle": 1.0, "steer": 0.14, "drift": true})
 	_expect(specialist.racers[0].drift >= 1.79, "drifter character charges mini-turbo faster")
 	specialist.tick(STEP, {"throttle": 1.0})
+	_expect(specialist.racers[0].skills.supers == 1 and specialist.racers[0].skills.drifts == 1, "a gold charge qualifies for both drift goals")
 	_expect(specialist.racers[0].turbo >= 1.64, "long drift awards the stronger mini-turbo")
 	var short_drift: RefCounted = _isolated()
 	short_drift.racers[0].speed = 30.0
@@ -509,6 +512,32 @@ func _test_solid_contacts() -> void:
 	_expect(_no_penetration(sim), "contacts remain solid on the following physics tick")
 
 
+func _test_slipstream() -> void:
+	var sim: RefCounted = _new_sim()
+	var driver: Dictionary = sim.racers[0]
+	var rival: Dictionary = sim.racers[1]
+	driver.distance = sim.track_length - 5.0
+	driver.lane = 0.0
+	driver.speed = 30.0
+	rival.distance = 5.0
+	rival.lane = 3.0
+	rival.speed = 30.0
+	for i in 65: sim._draft_step(0, STEP)
+	_expect(driver.draft == 0.0, "a rival in another lane provides no slipstream")
+	rival.lane = 0.0
+	rival.finish_time = 1.0
+	for i in 65: sim._draft_step(0, STEP)
+	_expect(driver.draft == 0.0, "finished karts do not generate slipstreams")
+	rival.finish_time = -1.0
+	for i in 30: sim._draft_step(0, STEP)
+	_near(driver.draft, 0.5, 0.001, "draft charge tracks time across the start line")
+	for i in 31: sim._draft_step(0, STEP)
+	_expect(driver.skills.drafts == 1 and driver.turbo > 0.0, "following a rival grants a burst and skill credit")
+	driver.turbo = 0.0
+	for i in 65: sim._draft_step(0, STEP)
+	_expect(driver.skills.drafts == 1 and driver.draft == 0, "cooldown prevents consecutive bursts")
+
+
 func _test_finish_crossing() -> void:
 	# A finish-line hazard must not move the timestamp into an earlier tick:
 	# interpolation should use distance advanced, not speed after being hit.
@@ -542,6 +571,8 @@ func _drive_race(difficulty: int, mode: String, throttle: float = 1.0, use_items
 	_expect(sim.racers[0].lap == 4 and sim.racers[0].finish_time > 0, "player completes exactly three laps")
 	_near(sim.racers[0].distance, 3600.0, 0.00001, "finish clamps player to the three-lap distance")
 	_expect(counts.get("lap", 0) == 2 and counts.get("finish", 0) == 1, "full race emits two lap changes and one finish event")
+	var splits: Array = sim.racers[0].splits
+	_expect(splits.size() == 3 and absf(float(splits[0]) + float(splits[1]) + float(splits[2]) - float(sim.racers[0].finish_time)) < 0.00001, "all lap splits add up to the race time")
 	_expect(sim.racers[0].best_lap > 0 and sim.racers[0].best_lap < sim.racers[0].finish_time, "full race produces a valid best lap")
 	var order: Array[int] = sim.standings()
 	_expect(order.size() == 8 and sim.player_place() == order.find(0) + 1, "full-race standings consistently rank all eight racers")
@@ -732,11 +763,31 @@ func _test_progress_and_ghosts() -> void:
 	_expect(not prefs.record_trial(7, 91.0, 3, run), "slower time trial keeps the old record and ghost")
 	var ghost: Dictionary = prefs.load_ghost(7)
 	_expect(int(ghost.get("character", -1)) == 3 and ghost.get("samples", PackedFloat32Array()) == run, "ghost round-trips through its file")
+	_expect(prefs.star_total("cats") == 2, "past podiums and qualifying times automatically earn stars")
+	prefs.record_skill(0, 2, "cats")
+	prefs.record_skill(0, 1, "cats")
+	prefs.record_skill(1, 1, "cats")
+	prefs.record_skill(2, 2, "cats")
+	_expect(prefs.star_total("cats") == 4 and not prefs.paint_unlocked(4), "weaker runs keep earned stars and partial goals give no credit")
+	prefs.record_skill(2, 3, "cats")
+	prefs.values.paint = 4
+	prefs.save_data()
 	var reloaded: RefCounted = Prefs.new()
 	reloaded.file_path = _temp_path
 	reloaded.load_data()
 	_near(reloaded.trial_best(7), 90.5, 0.0001, "time trial record survives a reload")
 	_expect(reloaded.cup_unlocked(1) and reloaded.best_place(5, 2) == 2, "trophies and places survive a reload")
+	_expect(reloaded.star_total("cats") == 5 and reloaded.star_total("minecraft") == 0, "track stars persist independently for each roster")
+	_expect(reloaded.active_paint() == 4 and not reloaded.paint_unlocked(5), "five stars unlock the first star paint after a reload")
+	_expect(reloaded.record_trial(7, 89.0, 3, PackedFloat32Array()) and reloaded.last_error != "", "missing ghost data reports a partial save")
+	_expect(reloaded.load_ghost(7).is_empty(), "an older ghost cannot impersonate a new best time")
+	reloaded.enabled = false
+	for course in Prefs.TRACKS:
+		reloaded.record_place(course, 4, 3)
+		reloaded.record_skill(course, 10, "cats")
+		_expect(reloaded.record_trial(course, Prefs.Data.TRIAL_TARGET[course], 3, run) or course == 7, "a trial exactly on target counts on course %d" % course)
+		if course == 6: _expect(reloaded.paint_unlocked(5) and not reloaded.paint_unlocked(6), "second star reward unlocks before completion")
+	_expect(reloaded.star_total("cats") == 45 and reloaded.paint_unlocked(6), "every course star is attainable and completing a roster earns Aurora")
 	var ghost_path: String = _temp_path.get_base_dir().path_join("ghost_cats_7.bin")
 	var damaged := FileAccess.open(ghost_path, FileAccess.WRITE)
 	damaged.store_var({"character": 99, "samples": PackedFloat32Array([1.0, 2.0, 3.0])})

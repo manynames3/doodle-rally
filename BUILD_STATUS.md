@@ -1,4 +1,16 @@
-# Build status — December 4, 2026
+# Build status — December 15, 2026
+
+## Rally Club 1.7.0
+
+The shipping roster uses the [Zizi-style models](art/preview/zizi-style/lineup.png). The [Rally Club captures](screenshots/studio/club/overview.png) show an automated time trial and Paw Cup run with an isolated save. The save reloaded five stars, a ghost and the Lagoon paint unlock. Both local player slots were tested as winners in separate split-screen races.
+
+The release source passed the [asset checks](docs/test-results/1.7.0/assets.log), [seven suites and three collision replays](docs/test-results/1.7.0/suites.log). The local universal Mac export passed strict signature verification and [seven headless launch checks](docs/test-results/1.7.0/launch.log). The windowed title check timed out with no connected display. An interactive Mac cup and physical controller testing remain outstanding.
+
+## Local art preview based on 1.6.3
+
+The [eight-driver and Desktop Dojo preview](docs/STUDIO.md) passed seven source suites, three temporal collision replays, imported geometry and pivot checks, and 16 Metal render cases. A separate ad-hoc signed Universal app passed local signature verification and [launched into Desktop Dojo](screenshots/studio/packaged.png). No release was published. Windows, Linux and Intel execution were not tested for this preview.
+
+The [paired benchmark](docs/test-results/studio/report.md) covers all three graphics presets with 1, 2 and 4 players. The updated races drew 58.6% to 67.4% fewer triangles in the nine combined samples. Median frame time stayed around 16.7 ms. Draw counts fell in each run. Launch pipeline counts increased. The material texture audit rose from 25.3 MiB to 110.7 MiB as the race models now sample existing turntable images. This measures bound geometry textures including mipmaps. Total device usage remains unavailable. The [comparison viewer](docs/studio.html) shows the supplied views alongside both 3D models.
 
 ## Doodle Rally — Cat Racers 1.6.0
 

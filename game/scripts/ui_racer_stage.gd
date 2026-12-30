@@ -6,6 +6,7 @@ var selected_character := 0
 var selected_course := 1
 var rear_view := false
 var single_preview := false
+var preview_paint := Color.TRANSPARENT
 var reduced_motion := false
 var karts: Array[Node3D] = []
 var _viewport: SubViewport
@@ -85,6 +86,7 @@ func _ready() -> void:
 		var kart := Node3D.new()
 		kart.set_script(source)
 		scene.add_child(kart)
+		if single_preview: kart.set("paint_override", preview_paint)
 		kart.call("build", characters[slot], mode)
 		kart.position.x = -(float(slot) - float(characters.size()-1)*0.5)*3.05
 		var presentation_angle: float = 0.0 if rear_view else PRESENTATION_YAW[characters[slot]]
@@ -102,7 +104,7 @@ func _ready() -> void:
 		# that dark plane is what produced the halo/ghost edge around wheels during
 		# selection and track lineup transitions.
 		var has_reference: bool = (REFERENCE_REAR_SPRITES if rear_view else REFERENCE_SPRITES).has(characters[slot])
-		if mode != "cats" or not has_reference:
+		if mode != "cats" or not has_reference or preview_paint.a > 0:
 			_contact_shadow(scene,kart.position)
 	_bench(scene,float(characters.size())*3.05+0.8)
 	# Character Select uses the supplied normalized turntable canvases. Track
