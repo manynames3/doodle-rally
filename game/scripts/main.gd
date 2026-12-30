@@ -389,6 +389,8 @@ func _render_targets() -> Array[Viewport]:
 
 func _apply_race_graphics() -> void:
 	var quality: int = clampi(int(preferences.values.graphics_quality), 0, 2)
+	# Forward Mobile supports resolution scaling but has no FSR1 pass.
+	var upscale := Viewport.SCALING_3D_MODE_BILINEAR if RenderingServer.get_current_rendering_method() == "mobile" else Viewport.SCALING_3D_MODE_FSR
 	_graphics_window_size = get_window().size
 	_adapt_elapsed = 0.0
 	_adapt_window.clear()
@@ -404,12 +406,12 @@ func _apply_race_graphics() -> void:
 		# the shading for little visible gain at race speed.
 		var full_scale := minf(1.0, sqrt(FULL_DETAIL_PIXEL_BUDGET / maxf(1.0, float(_graphics_window_size.x) * float(_graphics_window_size.y))))
 		for target in _render_targets():
-			target.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if full_scale >= 1.0 else Viewport.SCALING_3D_MODE_FSR
+			target.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if full_scale >= 1.0 else upscale
 			target.scaling_3d_scale = full_scale
 	else:
 		var scale := _race_render_scale(float(_graphics_window_size.x), quality)
 		for target in _render_targets():
-			target.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+			target.scaling_3d_mode = upscale
 			target.scaling_3d_scale = scale
 		_adapt = adapt_start(scale, 0.50 if quality == 0 else 0.65)
 	for environment_node in world.find_children("*", "WorldEnvironment", true, false):
