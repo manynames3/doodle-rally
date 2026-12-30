@@ -28,6 +28,18 @@ func _initialize() -> void:
 						assert(arrays[Mesh.ARRAY_TANGENT].size() == normals.size() * 4)
 					checked_surfaces += 1
 			assert(checked_surfaces == 3, "Validate road and both shoulders")
+			if world._studio_enabled():
+				var theme: String = ["desk", "trail", "neon", "coast"][Data.THEME[index]]
+				var faces := ["rally", "motto", theme]
+				if index == 0: faces.append_array(["write", "drift", "club"])
+				if theme == "neon": faces.append("portal")
+				for face in faces:
+					var print_material: StandardMaterial3D = world._materials["print_" + face]
+					assert(print_material.albedo_texture != null, "Missing track print " + face)
+					assert(print_material.albedo_texture.get_image().has_mipmaps(), "Track prints must stay stable at speed")
+				assert(world._print_font.generate_mipmaps)
+			else:
+				assert(not world._materials.has("print_rally"), "Block and legacy tracks keep their signs")
 			if index == 0:
 				assert(world.get_node_or_null("DesktopDojoWriteOfWay") is Label3D, "Desktop Dojo has its ruler checkpoint landmark")
 				assert(world.get_node_or_null("DesktopDojoDriftOnce") is Label3D, "Desktop Dojo has its second themed checkpoint landmark")

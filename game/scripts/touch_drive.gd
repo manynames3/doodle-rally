@@ -1,6 +1,7 @@
 extends Control
 ## Landscape controls. A finger owns its button until release. Steering can slide
 ## between directions while the other thumb holds a drift or activates a boost.
+const Sim = preload("res://scripts/race_sim.gd")
 const FONT = preload("res://assets/fonts/BarlowCondensed-ExtraBoldItalic.ttf")
 const INK := Color("10152bea")
 const GOLD := Color("ffda42")
@@ -93,6 +94,10 @@ func _draw() -> void:
 			var side := 1 if key == "right" else -1
 			draw_polyline(PackedVector2Array([at+Vector2(-14*side,-30), at+Vector2(17*side,0), at+Vector2(-14*side,30)]), ink, 13, true)
 		else:
-			draw_string(FONT, at+Vector2(-74,11), key.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 148, 25 if key == "reset" else 33, ink)
+			var caption: String = key.to_upper()
+			if key == "drift" and driver.drifting:
+				if driver.drift >= Sim.MINI_CHARGE: caption = "RELEASE"
+				draw_arc(at, radius-8, -PI/2, TAU*clampf(float(driver.drift)/Sim.SUPER_CHARGE,0,1)-PI/2,64,INK,6,true)
+			draw_string(FONT, at+Vector2(-74,11), caption, HORIZONTAL_ALIGNMENT_CENTER, 148, 25 if key == "reset" else 33, ink)
 		if key == "boost":
 			draw_arc(at, radius-8, -PI/2, TAU*clampf(float(driver.boost)/100,0,1)-PI/2, 64, GOLD, 7, true)

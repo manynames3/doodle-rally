@@ -39,7 +39,7 @@ Use Xcode, XcodeGen, FFmpeg and Godot 4.7.2 with its macOS and iOS templates. Se
 python3 tools/apple/prepare.py mac
 python3 tools/apple/prepare.py ios
 "$GODOT" --headless --path game --script res://tests/test_touch.gd -- --qa --qa-touch
-export RALLY_BUNDLE="$PWD/builds/Doodle Rally 1.7.0.app"
+export RALLY_BUNDLE="$PWD/builds/Doodle Rally 1.8.0.app"
 cd builds/apple
 xcodebuild -project DoodleRally.xcodeproj -scheme DoodleRally -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$PWD/RallyClub-Mac.xcarchive" \

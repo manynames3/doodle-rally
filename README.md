@@ -2,9 +2,15 @@
 
 **Doodle Rally** is a Godot kart racer for macOS, Windows and Linux. Pick a cat or a Block Racer and drift through 15 tracks across five cups. Race seven rivals, chase your own ghost in a time trial or share the screen with up to four players.
 
-**[Download 1.7.0](https://github.com/manynames3/doodle-rally/releases/tag/v1.7.0)** · [Release notes](docs/releases/1.7.0.md) · [Controls](#controls)
+**[Download 1.8.0](https://github.com/manynames3/doodle-rally/releases/tag/v1.8.0)** · [Release notes](docs/releases/1.8.0.md) · [Controls](#controls)
 
 Sharing a keyboard? Press **Esc** or **Start** during a race. The pause screen shows each player's current bindings side by side, including any keys you changed.
+
+## Race day in 1.8.0
+
+![Desktop Dojo with the new race HUD and illustrated track signs](screenshots/1.8.0/desktop-dojo.png)
+
+Check the distances beside your portrait to see who is closing in. Release your drift when the bars beside the kart fill. Gold earns a super drift. Each item now shows its action and the control to use it.
 
 ## Rally Club
 
@@ -12,7 +18,7 @@ Sharing a keyboard? Press **Esc** or **Start** during a race. The pause screen s
 
 Each of the 15 tracks offers three stars per roster. Finish on the podium at any difficulty, complete the displayed skill goal in one solo race or cup round, and beat or match the three-lap target in Time Trial. These can come from separate runs. Earlier podiums and trial records count.
 
-Follow a fast rival in the same lane for one second to get a slipstream boost. Watch the blue meter above your speed. A gold drift charge counts toward super drift goals. Clean laps allow kart contact, but hitting a fence or resetting breaks the streak for that lap.
+Follow a fast rival in the same lane for one second to get a slipstream boost. Watch the blue slipstream meter beside your kart. A gold drift charge counts toward super drift goals. Clean laps allow kart contact, but hitting a fence or resetting breaks the streak for that lap.
 
 Earn 5, 20 or 45 stars in one roster to unlock Lagoon, Berry Pop or Aurora for either roster. In the garage, use Q and E or the controller bumpers to preview and equip an unlocked paint. Local multiplayer still awards cup trophies, with individual stars reserved for solo play.
 
@@ -84,20 +90,21 @@ The 1.5.0 review gallery follows. The visual review gallery is in [docs/SCREENSH
 | [1.6.2](docs/releases/1.6.2.md) | Updates to the menu, track selection and finish screen. |
 | [1.6.3](docs/releases/1.6.3.md) | A pause-screen controls table that follows your current bindings. |
 | [1.7.0](docs/releases/1.7.0.md) | Rally Club adds course stars, slipstream boosts, paint rewards and new race visuals. |
+| [1.8.0](docs/releases/1.8.0.md) | Race Day adds rival gaps, illustrated item prompts, drift cues, new track signs and a podium celebration. |
 
 Each release keeps earlier screenshots and verification evidence in the versioned folders under [`screenshots/`](screenshots/) and [`docs/test-results/`](docs/test-results/). The current build record is [BUILD_STATUS.md](BUILD_STATUS.md); release notes are in [`docs/releases/`](docs/releases/).
 
 ## Play a desktop build
 
-Choose the archive for your computer from the [1.7.0 release](https://github.com/manynames3/doodle-rally/releases/tag/v1.7.0). You can play without installing Godot.
+Choose the archive for your computer from the [1.8.0 release](https://github.com/manynames3/doodle-rally/releases/tag/v1.8.0). You can play without installing Godot.
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| macOS | `Doodle_Rally_1.7.0_Mac.zip` | Unzip and open the Doodle Rally app. The universal bundle supports Apple silicon and Intel. |
-| Windows | `Doodle_Rally_1.7.0_Windows.zip` | Extract the folder and run `DoodleRally.exe`. |
-| Linux | `Doodle_Rally_1.7.0_Linux.tar.gz` | Unpack the archive and run `DoodleRally.x86_64`. |
+| macOS | `Doodle_Rally_1.8.0_Mac.zip` | Unzip and open the Doodle Rally app. The universal bundle supports Apple silicon and Intel. |
+| Windows | `Doodle_Rally_1.8.0_Windows.zip` | Extract the folder and run `DoodleRally.exe`. |
+| Linux | `Doodle_Rally_1.8.0_Linux.tar.gz` | Unpack the archive and run `DoodleRally.x86_64`. |
 
-Windows and Linux require a Direct3D 12 or Vulkan capable graphics card. The [release notes](docs/releases/1.7.0.md) list physical PC and controller checks and Mac notarization as outstanding. See [the build guide](docs/RELEASING.md) for packaging details.
+Windows and Linux require a Direct3D 12 or Vulkan capable graphics card. The [release notes](docs/releases/1.8.0.md) list physical PC and controller checks and Mac notarization as outstanding. See [the build guide](docs/RELEASING.md) for packaging details.
 
 The title menu orders its choices as **Cat Racers**, **Block Racers**, **Garage**, and **Options**. Each mode opens its racer selection, followed by course selection and **Easy**, **Medium**, or **Hard** difficulty. Garage is a secondary animated racer showroom with stats and a shortcut to course choice; the mode flows remain the full racer-selection route. Easy keeps the previous default rival pace; Medium and Hard raise the competition. The BenJam Games logo appears briefly when the app launches and can be skipped with any key, click, or controller button.
 

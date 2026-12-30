@@ -3,6 +3,8 @@ extends RefCounted
 const Data = preload("res://scripts/rally_data.gd")
 const LAPS := 3
 const DRAFT_TIME := 1.0
+const MINI_CHARGE := 0.75
+const SUPER_CHARGE := 1.6
 const BOOST_COST := 30.0
 const ITEMS := ["fish", "yarn", "turbo", "bubble", "purrquake", "feather_fan", "treat_trail", "paw_parry"]
 # Includes the enlarged kitten's measured animated lean envelope (1.673 m half-width).
@@ -203,12 +205,12 @@ func _player_step(r: Dictionary, controls: Dictionary, dt: float, index: int = 0
 		r.drift = minf(3.0, float(r.drift) + dt * (1.2 if character == 4 else 1.0))
 		if float(r.drift_direction) == 0: r.drift_direction = signf(steer)
 	elif not wants_drift and bool(r.drifting):
-		if float(r.drift) >= 0.75:
+		if float(r.drift) >= MINI_CHARGE:
 			r.skills.drifts += 1
-			if float(r.drift) >= 1.6: r.skills.supers += 1
-			r.turbo = maxf(float(r.turbo), 1.65 if float(r.drift) >= 1.6 else 0.85)
+			if float(r.drift) >= SUPER_CHARGE: r.skills.supers += 1
+			r.turbo = maxf(float(r.turbo), 1.65 if float(r.drift) >= SUPER_CHARGE else 0.85)
 			r.boost = minf(100, float(r.boost) + 10)
-			events.append({"kind": "drift", "text": "SUPER MINI-TURBO!" if float(r.drift) >= 1.6 else "MINI-TURBO!", "player": index})
+			events.append({"kind": "drift", "super_charge": float(r.drift) >= SUPER_CHARGE, "text": "SUPER MINI-TURBO!" if float(r.drift) >= SUPER_CHARGE else "MINI-TURBO!", "player": index})
 		r.drift = 0.0
 	r.drifting = wants_drift
 	r.steer = lerpf(float(r.steer), steer, minf(1, dt * 9))

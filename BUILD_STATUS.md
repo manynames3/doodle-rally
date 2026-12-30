@@ -1,5 +1,11 @@
 # Build status — December 15, 2026
 
+## Race Day 1.8.0 · build 20
+
+The local release passed the art check, seven functional suites, three collision replays and ten touch checks. The universal Mac app passed strict signature verification and opened a race in headless mode. An automated driver completed all three rounds of a cup using the exported game data on Metal. The [Desktop Dojo capture](screenshots/1.8.0/desktop-dojo.png) uses a staged race from that export.
+
+The Mac and universal iOS development archives passed signature verification. The phone and tablet previews used the exported iOS game data on Mac with the mobile renderer. Physical-device play and TestFlight distribution remain unverified.
+
 ## Rally Club 1.7.0
 
 The shipping roster uses the [Zizi-style models](art/preview/zizi-style/lineup.png). The [Rally Club captures](screenshots/studio/club/overview.png) show an automated time trial and Paw Cup run with an isolated save. The save reloaded five stars, a ghost and the Lagoon paint unlock. Both local player slots were tested as winners in separate split-screen races.

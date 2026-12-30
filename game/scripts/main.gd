@@ -3,6 +3,7 @@ const Sim = preload("res://scripts/race_sim.gd")
 const RaceLighting = preload("res://scripts/race_lighting.gd")
 const CourseStars = preload("res://scripts/course_stars.gd")
 const TouchDrive = preload("res://scripts/touch_drive.gd")
+const FinishShow = preload("res://scripts/finish_show.gd")
 const Hud = preload("res://scripts/race_hud.gd")
 const Objects = preload("res://scripts/race_objects.gd")
 const Prefs = preload("res://scripts/preferences.gd")
@@ -73,7 +74,7 @@ var _ghost_cursor := 0
 var startup_splash: CanvasLayer
 
 func _ready() -> void:
-	get_window().title = "Doodle Rally — Cat Racers · 1.7.0"
+	get_window().title = "Doodle Rally — Cat Racers · 1.8.0"
 	_qa = "--qa" in OS.get_cmdline_user_args()
 	preferences.enabled = not _qa
 	if TouchDrive.enabled(): preferences.values.auto_accelerate = true
@@ -302,6 +303,7 @@ func _start_race(chosen_character: int, chosen_course: int) -> void:
 	for h in huds:
 		h.cup_tag = "  ·  %s %d/3" % [str(Data.CUPS[cup]).to_upper(), cup_race + 1] if cup_race >= 0 else ""
 		var best := preferences.trial_best(course, racer_mode) if trial else preferences.best(course, int(preferences.values.difficulty), racer_mode)
+		h.race_camera = cameras[h.player_index]
 		h.configure(sim, world, course, best if players == 1 else -1.0)
 		h.skill_earned = preferences.stars(course, racer_mode)[1]
 		h.pause_requested.connect(_pause)
@@ -417,7 +419,7 @@ func _apply_race_graphics() -> void:
 	for environment_node in world.find_children("*", "WorldEnvironment", true, false):
 		var scene_environment := environment_node as WorldEnvironment
 		# Split-screen draws the scene twice; drop ambient occlusion to pay for it.
-		scene_environment.environment.ssao_enabled = quality > 0 and players == 1
+		scene_environment.environment.ssao_enabled = quality > 0 and players == 1 and RenderingServer.get_current_rendering_method() == "forward_plus"
 	for light_node in world.find_children("*", "DirectionalLight3D", true, false):
 		var light := light_node as DirectionalLight3D
 		if light.shadow_enabled:
@@ -502,7 +504,7 @@ func _physics_process(dt: float) -> void:
 			if kind == "feather_fan": objects.launch_feather_fan(int(event.from), bool(preferences.values.reduced_motion))
 			if kind == "treat_toss": objects.launch_treat_toss(int(event.from), bool(preferences.values.reduced_motion))
 			var who := clampi(int(event.get("player", 0)), 0, huds.size() - 1)
-			if event.has("text") and kind != "finish": huds[who].announce(str(event.text))
+			huds[who].race_event(event)
 			if kind == "lap" and str(event.get("text", "")) == "FINAL LAP!" and who == 0: sound.final_lap()
 			sound.event(kind)
 			var pad := controller if players == 1 else _pad_for(who)
@@ -848,7 +850,7 @@ func _show_trial_results(prior: PackedStringArray, old_stars: int) -> void:
 
 func _show_results() -> void:
 	state = "results"
-	if hud.touch: hud.touch.hide()
+	for h in huds: h.hide()
 	for i in karts.size():
 		karts[i].finish_place = sim.player_place(i)
 	sound.update_engine(0, false)
@@ -857,6 +859,7 @@ func _show_results() -> void:
 	var old_stars := preferences.star_total(racer_mode)
 	if trial:
 		_show_trial_results(prior, old_stars)
+		FinishShow.new().reveal(overlay, "FINISH!", preferences.values.reduced_motion)
 		return
 	var seconds := float(sim.racers[0].finish_time)
 	var difficulty := int(preferences.values.difficulty)
@@ -892,6 +895,7 @@ func _show_results() -> void:
 	var box := _overlay_box(title_text, subtitle, 800)
 	_race_report(box, prior, old_stars)
 	_results_podium(box)
+	FinishShow.new().reveal(overlay, "FINISH!    " + Data.ordinal(rank).to_upper() if players == 1 else "FINISH!", preferences.values.reduced_motion)
 	if in_cup:
 		var table: Array = _cup_standings()
 		var lines: PackedStringArray = []
@@ -933,6 +937,12 @@ func _results_podium(box: VBoxContainer) -> void:
 		var step := _result_card(order[place - 1], place, winner_time, true)
 		step.size_flags_vertical = Control.SIZE_SHRINK_END  # the winner stands tallest
 		podium.add_child(step)
+		if not preferences.values.reduced_motion:
+			step.modulate.a = 0
+			var tween := step.create_tween()
+			tween.tween_interval(.76 + .10*(3-place))
+			tween.tween_property(step, "modulate:a", 1.0, .2)
+			tween.parallel().tween_property(step, "scale", Vector2.ONE, .33).from(Vector2(.88,.88)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var rest := GridContainer.new()
 	rest.columns = 2
 	rest.add_theme_constant_override("h_separation", 8)
@@ -975,10 +985,16 @@ func _result_card(id: int, place: int, winner_time: float, on_podium: bool) -> C
 		column.alignment = BoxContainer.ALIGNMENT_CENTER
 		column.add_theme_constant_override("separation", 2)
 		panel.add_child(column)
-		_add_label(column, Data.ordinal(place).to_upper(), 30 if place == 1 else 24, medal)
+		var award := _add_label(column, Data.ordinal(place).to_upper(), 30 if place == 1 else 24, medal)
+		award.add_theme_constant_override("outline_size", 4)
+		if place == 1:
+			style.shadow_color = Color("ffca394a")
+			style.shadow_size = 9
+			style.bg_color = Color("493928")
 		if face != null:
 			var picture := TextureRect.new()
 			picture.texture = face
+			picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			picture.custom_minimum_size = Vector2.ONE * (92 if place == 1 else 72)
 			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -994,6 +1010,7 @@ func _result_card(id: int, place: int, winner_time: float, on_podium: bool) -> C
 		if face != null:
 			var picture := TextureRect.new()
 			picture.texture = face
+			picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			picture.custom_minimum_size = Vector2(30, 30)
 			picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1232,6 +1249,7 @@ func _qa_run() -> void:
 				sim.racers[i].distance = float(world.length) * 3 - i
 			if not _arg("--qa-cup").is_empty(): cup_race = clampi(int(_arg("--qa-cup")), 0, 2)
 			_show_results()
+			await get_tree().create_timer(1.45).timeout
 		if screen == "drive":
 			for i in range(720): await get_tree().physics_frame
 			print("QA_DRIVE distance=", sim.racers[0].distance, " speed=", sim.racers[0].speed, " fps=", Engine.get_frames_per_second())

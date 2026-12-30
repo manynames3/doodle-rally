@@ -14,6 +14,7 @@ var _reverse: bool = false
 var _mode: String = "cats"
 var _rng := RandomNumberGenerator.new()
 var _materials: Dictionary = {}
+var _print_font: FontFile
 var _meshes: Dictionary = {}
 var _batches: Dictionary = {}
 var _waterfalls: Array[MeshInstance3D] = []
@@ -1063,8 +1064,12 @@ func _desktop() -> void:
 	if _clear_of_road(Vector3(-260, 0, -345), 110):
 		_stamp("box", Vector3(-260, 14, -322), Vector3(180, 9, 125), _mat("laptop_shell", Color("687a91")))
 		_stamp("box", Vector3(-260, 64, -369), Vector3(180, 104, 7), _mat("laptop_shell", Color("687a91")), Basis.from_euler(Vector3(-0.12, 0, 0)))
-		_stamp("box", Vector3(-260, 66, -363), Vector3(163, 88, 1), _mat("laptop_screen", Color("e4e9e4"), 0.7, 0, 0.2))
-		_label("/\\_/\\\n( o.o )\nDOODLE CLUB", Vector3(-260, 65, -361), Basis.IDENTITY, 0.22, Color("354959"))
+		if _studio_enabled():
+			var lid := Basis.from_euler(Vector3(-0.12, 0, 0))
+			_print_face("club", Vector3(-260, 64, -369) + lid * Vector3(0, 1, 3.7), lid, Vector2(163, 88))
+		else:
+			_stamp("box", Vector3(-260, 66, -363), Vector3(163, 88, 1), _mat("laptop_screen", Color("e4e9e4"), 0.7, 0, 0.2))
+			_label("/\\_/\\\n( o.o )\nDOODLE CLUB", Vector3(-260, 65, -361), Basis.IDENTITY, 0.22, Color("354959"))
 		for row in range(4):
 			for col in range(13):
 				_stamp("box", Vector3(-329 + col * 11.5, 19, -332 + row * 13.5), Vector3(8.5, 1.4, 8.0), _mat("keys", Color("253443")))
@@ -1190,7 +1195,11 @@ func _stationery_gate(distance: float, title: String, accent: Color, label_name:
 	if _studio_enabled():
 		var upright := Basis.looking_at(-basis.z * Vector3(1,0,1), Vector3.UP)
 		_studio_prop("gate", center, upright)
-		_label(title, center + Vector3.UP * 18.3 + upright.z * 1.22, upright, 0.0165 if "\n" in title else 0.031, Color("30213a"), 16.7, label_name)
+		# Printed insert sits between the paper surface (1.115) and the tape (1.13).
+		var front := center + Vector3.UP * 18.15 + upright.z * 1.123
+		var first := label_name == "DesktopDojoWriteOfWay"
+		_print_face("write" if first else "drift", front, upright, Vector2(19.7, 4.94))
+		_print_type(title, front + upright.x * 0.62 + upright.z * 0.08, upright, Vector2(11.35, 2.6 if first else 3.58), Color("132440") if first else Color("fff5d6"), label_name)
 		return
 	var wood: StandardMaterial3D = _mat("ruler_gate_wood", Color("79543c"))
 	var paint: StandardMaterial3D = _mat("ruler_gate_accent_%s" % accent.to_html(), accent)
@@ -1248,7 +1257,10 @@ func _mug(p: Vector3, s: float, color: Color, text: String) -> void:
 		var b: float = float(i + 1) / 20 * TAU
 		_beam(p + Vector3(cos(a) * 7 + 16, sin(a) * 11 + 17, 0) * s, p + Vector3(cos(b) * 7 + 16, sin(b) * 11 + 17, 0) * s, 2.4 * s, ceramic)
 	if not text.is_empty():
-		_label(text, p + Vector3(0, 19, 13.7) * s, Basis.IDENTITY, 0.115 * s, Color("514138"), 21.0 * s if _studio_enabled() else 0.0)
+		if _studio_enabled():
+			_print_type(text, p + Vector3(0, 17, 13.7) * s, Basis.IDENTITY, Vector2(17, 12) * s, Color("423145"))
+		else:
+			_label(text, p + Vector3(0, 19, 13.7) * s, Basis.IDENTITY, 0.115 * s, Color("514138"))
 
 
 # Cluster oversized striped crayons at the ruler gates and long straights.
@@ -1500,8 +1512,13 @@ func _digital_portal(distance: float, title: String, primary: StandardMaterial3D
 			var start: Vector3 = center + basis.x * (cos(a0) * radius) + Vector3.UP * (sin(a0) * radius)
 			var end: Vector3 = center + basis.x * (cos(a1) * radius) + Vector3.UP * (sin(a1) * radius)
 			_beam(start, end, 0.86 if ring == 0 else 0.42, ring_material)
-	var label_basis: Basis = basis
-	_label(title, center + Vector3.UP * 19.6, label_basis, 0.036, Color("effbff"), 16.0, label_name)
+	var front := center + Vector3.UP * 19.6
+	if _studio_enabled():
+		_stamp("box", front, Vector3(21, 4.6, 0.8), _mat("portal_board", Color("171635")), basis)
+		_print_face("portal", front + basis.z * 0.45, basis, Vector2(21, 4.6))
+		_print_type(title, front + basis.z * 0.53, basis, Vector2(12.6, 2.63), Color("edffff"), label_name)
+	else:
+		_label(title, front, basis, 0.036, Color("effbff"), 16.0, label_name)
 
 
 func _start_gate() -> void:
@@ -1513,11 +1530,21 @@ func _start_gate() -> void:
 	for side in [-1.0, 1.0]:
 		_stamp("box", sample(d, float(side) * 12.5) + Vector3.UP * 9.1, Vector3(1.3, 19.3, 1.4), wood, basis)
 		_stamp("sphere", sample(d, float(side) * 12.5) + Vector3.UP * 19.1, Vector3(1.9, 1.7, 1.9), _mat("gate_cap", Color("e6bb70")))
-	for row in range(3):
-		_stamp("box", p + Vector3.UP * (16.2 + row * 1.6), Vector3(30.0 + (1.3 if row == 1 else 0.0), 1.55, 1.05), _mat("gate_sign", sign_color), basis * Basis.from_euler(Vector3(0, 0, 0.01 * (row - 1))))
-	_label("BLOCK RACERS" if _mode == "minecraft" else "DOODLE RALLY", p + Vector3.UP * 18.0 + basis.z * 0.66, basis, 0.031 if _mode == "minecraft" else 0.039, Color("30241d") if _course != 2 else Color("7cebf6"), 23.3)
-	_stamp("box", p + Vector3.UP * 13.5, Vector3(21, 2.8, 0.8), wood, basis)
-	_label("BUILD. RACE. REPEAT." if _mode == "minecraft" else "SMALL CATS. BIG ADVENTURES.", p + Vector3.UP * 13.5 + basis.z * 0.53, basis, 0.013, Color("fff0d0"), 19.0)
+	if _studio_enabled():
+		var top := p + Vector3.UP * 17.8 + basis.z * 0.65
+		var bottom := top - basis.y * 4.3
+		for side in [-1.0, 1.0]:
+			_stamp("box", top + basis * Vector3(9 * side, -2.7, 0), Vector3(0.55, 1.0, 0.45), wood, basis)
+		_stamp("box", top, Vector3(31, 5, 1.1), wood, basis)
+		_stamp("box", bottom, Vector3(21, 2.8, 0.8), wood, basis)
+		_print_face("rally", top + basis.z * 0.62, basis, Vector2(31, 5))
+		_print_face("motto", bottom + basis.z * 0.46, basis, Vector2(21, 2.8))
+	else:
+		for row in range(3):
+			_stamp("box", p + Vector3.UP * (16.2 + row * 1.6), Vector3(30.0 + (1.3 if row == 1 else 0.0), 1.55, 1.05), _mat("gate_sign", sign_color), basis * Basis.from_euler(Vector3(0, 0, 0.01 * (row - 1))))
+		_label("BLOCK RACERS" if _mode == "minecraft" else "DOODLE RALLY", p + Vector3.UP * 18.0 + basis.z * 0.66, basis, 0.031 if _mode == "minecraft" else 0.039, Color("30241d") if _course != 2 else Color("7cebf6"), 23.3)
+		_stamp("box", p + Vector3.UP * 13.5, Vector3(21, 2.8, 0.8), wood, basis)
+		_label("BUILD. RACE. REPEAT." if _mode == "minecraft" else "SMALL CATS. BIG ADVENTURES.", p + Vector3.UP * 13.5 + basis.z * 0.53, basis, 0.013, Color("fff0d0"), 19.0)
 	for side in [-1.0, 1.0]:
 		var flag_p: Vector3 = sample(d, float(side) * 15.4) + Vector3.UP * 13.0
 		for row in range(4):
@@ -1528,12 +1555,59 @@ func _start_gate() -> void:
 func _sign(distance: float, lane: float, text: String, color: Color, width: float, height: float, ink: Color = Color("4e3324")) -> void:
 	var basis: Basis = frame(distance)
 	var p: Vector3 = sample(distance, lane)
-	var wood := _mat("sign_stake", Color("86603b"))
+	var wood := _mat("sign_stake", Color("263047") if _course == 2 and _studio_enabled() else Color("86603b"))
 	for side in [-1.0, 1.0]:
 		_stamp("box", p + basis.x * float(side) * width * 0.35 + Vector3.UP * 3.9, Vector3(0.65, 9.0, 0.7), wood, basis)
+	if _studio_enabled():
+		var front := p + Vector3.UP * 7.5
+		var stock := wood if _course != 2 else _mat("portal_board", Color("171635"))
+		_stamp("box", front, Vector3(width, height, 1.05), stock, basis)
+		_print_face(["desk", "trail", "neon", "coast"][_course], front + basis.z * 0.59, basis, Vector2(width, height))
+		var type_center: Vector3 = front + basis.y * height * [0.0, 0.085, 0.055, 0.105][_course]
+		var type_color := Color("152442") if _course == 0 else (ink if _course == 2 else Color("fff2cc"))
+		_print_type(text, type_center + basis.z * 0.68, basis, Vector2(width * 0.77, height * 0.54), type_color)
+		return
 	_stamp("box", p + Vector3.UP * 7.5, Vector3(width + 0.6, height + 0.6, 0.8), wood, basis)
 	_stamp("box", p + Vector3.UP * 7.5 + basis.z * 0.5, Vector3(width, height, 0.45), _mat("sign_%s" % color.to_html(), color), basis)
 	_label(text, p + Vector3.UP * 7.5 + basis.z * 0.79, basis, width / maxf(8.0, float(text.length())) * 0.023, ink, width * 0.88)
+
+
+# Opaque, single-sided artwork with mipmaps. The support casts the shadow.
+func _print_face(art: String, p: Vector3, basis: Basis, size: Vector2) -> void:
+	var material := _mat("print_" + art, Color.WHITE)
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_texture = load("res://assets/signs/%s.png" % art)
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_stamp("print_face", p, Vector3(size.x, size.y, 1), material, basis)
+
+
+func _print_type(text: String, p: Vector3, basis: Basis, bounds: Vector2, ink: Color, landmark: String = "") -> void:
+	var label := Label3D.new()
+	label.name = landmark if not landmark.is_empty() else "TrackLettering"
+	# Use a mipmapped glyph atlas at race distances without changing the HUD.
+	if not _print_font:
+		_print_font = preload("res://assets/fonts/BarlowCondensed-ExtraBoldItalic.ttf").duplicate()
+		_print_font.generate_mipmaps = true
+	label.font = _print_font
+	label.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	label.font_size = 144
+	label.line_spacing = -49
+	label.text = text
+	label.modulate = ink
+	label.outline_size = 0
+	# Barlow caps are 0.70 em high. Fit multi-line panels on both axes.
+	var lines := text.split("\n")
+	var width := 1.0
+	for line in lines:
+		width = maxf(width, label.font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, label.font_size).x)
+	var cap := label.font_size * 0.70
+	var advance := label.font.get_height(label.font_size) + label.line_spacing
+	var height := cap + (lines.size() - 1) * advance
+	label.pixel_size = minf(bounds.x / width, bounds.y / height)
+	var stretch := minf(1.22, bounds.y / (label.pixel_size * height))
+	var offset := (label.font.get_ascent(label.font_size) - label.font.get_descent(label.font_size) - cap) * 0.5
+	label.transform = Transform3D(basis.scaled_local(Vector3(1, stretch, 1)), p + basis.y * offset * label.pixel_size * stretch)
+	add_child(label)
 
 
 func _scenic_backdrop(path: String, tint: Color, radius: float, center_y: float) -> void:
@@ -1743,6 +1817,8 @@ func _mesh(shape: String) -> Mesh:
 		_meshes[shape] = mesh
 		return mesh
 	match shape:
+		"print_face":
+			mesh = QuadMesh.new()
 		"box":
 			var box := BoxMesh.new()
 			box.size = Vector3.ONE
@@ -1788,7 +1864,7 @@ func _stamp(shape: String, p: Vector3, size: Vector3, material: Material, basis:
 	var key: String = "%s:%s" % [actual_shape, material.get_instance_id()]
 	# Cull repeated near-field props by spatial tile; distant cliff meshes stay
 	# grouped to avoid hundreds of one-rock draw calls and long launch times.
-	if shape in ["branch_card", "needle_cluster", "foliage_shadow", "cylinder", "sphere", "box"]:
+	if shape in ["print_face", "branch_card", "needle_cluster", "foliage_shadow", "cylinder", "sphere", "box"]:
 		key += ":%d:%d" % [floori(p.x / 120.0), floori(p.z / 120.0)]
 	if not _batches.has(key):
 		_batches[key] = {"mesh": _mesh(actual_shape), "material": material, "transforms": [], "shape": shape}
@@ -1819,7 +1895,7 @@ func _flush_batches() -> void:
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = mm
 		instance.material_override = data["material"] as Material
-		if data["shape"] in ["branch_card", "needle_cluster", "cat_ear_inlay", "grass", "ridge", "ridge_snow"]:
+		if data["shape"] in ["print_face", "branch_card", "needle_cluster", "cat_ear_inlay", "grass", "ridge", "ridge_snow"]:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif data["shape"] == "foliage_shadow":
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY

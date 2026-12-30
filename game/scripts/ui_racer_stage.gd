@@ -245,7 +245,7 @@ func _lighting(scene: Node3D) -> void:
 	environment.ambient_light_energy = 0.28
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	environment.tonemap_exposure = .95
-	environment.ssao_enabled = true
+	environment.ssao_enabled = RenderingServer.get_current_rendering_method() == "forward_plus"
 	environment.ssao_radius = .8
 	environment.ssao_intensity = 1.35
 	environment.ssao_light_affect = .30

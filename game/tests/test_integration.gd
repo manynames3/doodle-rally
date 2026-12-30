@@ -157,6 +157,14 @@ func run() -> void:
 	main.objects.update_visuals(.84)
 	main.objects.update_visuals(.016)
 	check(main.objects.tossed_items.is_empty() and main.objects.hazard_nodes.size() >= 4 and main.objects.hazard_nodes[0].visible and main.objects.hazard_parts[0].feather.visible and main.objects.hazard_parts[3].treat.visible, "feather and treat throws land cleanly without a duplicate projectile")
+	check(main.hud.race_camera == main.camera, "Rival labels use the player's race camera")
+	for item in main.sim.ITEMS:
+		check(main.hud.item_art.get(item) is Texture2D and main.hud.ACTIONS.has(item), "Item icon and use prompt for " + item)
+	for charged in [true, false]:
+		main.hud.race_event({"kind":"drift", "super_charge":charged})
+		check(main.hud.super_release == charged and main.hud.release_at == main.sim.race_time, "HUD uses the actual drift reward")
+	main.hud.race_event({"kind":"lap"})
+	check(main.hud.lap_at == main.sim.race_time, "Lap announcement follows race time")
 	check(main.hud.visible_hazard_marker_count() == 4, "nearby road traps remain marked on the minimap when karts occlude their 3D models")
 	main._pause()
 	main._back_to_tracks()
