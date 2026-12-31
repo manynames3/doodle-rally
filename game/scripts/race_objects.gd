@@ -1,6 +1,8 @@
 extends Node3D
 ## Item boxes, track boosts and transient race effects are real 3D objects.
 const PURR_WAVE_DURATION := 1.2
+const CourseArt = preload("res://scripts/course_art.gd")
+var adventure_art: Node3D
 var boxes: Array[Node3D] = []
 var shields: Array[MeshInstance3D] = []
 var parries: Array[Node3D] = []
@@ -21,6 +23,10 @@ var _materials: Dictionary = {}
 func build(world: Node3D, sim: RefCounted) -> void:
 	_world = world
 	_sim = sim
+	if sim.get("adventure"):
+		adventure_art = CourseArt.new()
+		add_child(adventure_art)
+		adventure_art.build(world,sim)
 	for spot in sim.pickups:
 		var box := Node3D.new()
 		box.position = world.sample(float(spot.distance), float(spot.lane)) + Vector3.UP * 2.2
@@ -239,6 +245,7 @@ func build(world: Node3D, sim: RefCounted) -> void:
 
 func update_visuals(dt: float, reduced: bool = false) -> void:
 	_time += dt
+	if adventure_art: adventure_art.update_course(_sim)
 	for i in range(boxes.size()):
 		boxes[i].visible = float(_sim.pickups[i].cooldown) <= 0
 		if not reduced:
@@ -284,11 +291,11 @@ func update_visuals(dt: float, reduced: bool = false) -> void:
 	if _dust_time > .10 and not reduced:
 		_dust_time = 0
 		for r in _sim.racers:
-			if float(r.speed) < 6: continue
+			if float(r.speed) < 6 or r.hop > .12: continue
 			var behind: Vector3 = _world.tangent(float(r.distance)) * -1.7
 			var right: Vector3 = _world.frame(float(r.distance)).x * 1.2
 			for side in [-1, 1]:
-				var spark: bool = bool(r.drifting) and float(r.drift) > .5
+				var spark: bool = (bool(r.drifting) and float(r.drift) > .5) or r.land > .12
 				var color := Color("ffd05b") if spark and float(r.drift) >= 1.6 else Color("59cfff") if spark else (Color("9fb4ff") if _world.get("_course") == 2 else Color("dfc7a3"))
 				_spawn_particle(r.position + behind + right * side + Vector3.UP * .3, color, spark)
 	for i in range(particles.size()):

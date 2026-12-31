@@ -13,6 +13,10 @@ var trophies: Dictionary = {}
 var places: Dictionary = {}
 # Best time-trial time per "mode_track" key; its ghost is saved beside it.
 var trial_records: Dictionary = {}
+# Original times continue to count for rewards. Keep the old ghost files intact
+# and start separate pace comparisons for the new courses.
+var prior_trials: Dictionary = {}
+var prior_races: Dictionary = {}
 var skill_records: Dictionary = {}
 const GHOST_RATE := 60
 const GHOST_MAX_SAMPLES := 4 * 60 * 900
@@ -56,12 +60,18 @@ func load_data() -> void:
 				var key := "%s_%d_%d" % [mode, course, difficulty]
 				var value: Variant = config.get_value("records", key, -1.0)
 				if (value is float or value is int) and is_finite(float(value)) and float(value) > 0:
-					records[key] = float(value)
+					prior_races[key] = float(value)
+					if course in [1,3,7]: records[key] = float(value)
+				var current: Variant = config.get_value("adventure_records",key,-1.0)
+				if (current is float or current is int) and is_finite(float(current)) and current > 0:
+					records[key] = float(current)
 				if difficulty == 2:
 					var trial_key := "%s_%d" % [mode, course]
 					var skill: Variant = config.get_value("skills", trial_key, 0)
 					if skill is int and skill > 0: skill_records[trial_key] = skill
 					var trial: Variant = config.get_value("trial", trial_key, -1.0)
+					if (trial is float or trial is int) and is_finite(float(trial)) and float(trial) > 0: prior_trials[trial_key] = float(trial)
+					trial = config.get_value("adventure_trial",trial_key,-1.0)
 					if (trial is float or trial is int) and is_finite(float(trial)) and float(trial) > 0: trial_records[trial_key] = float(trial)
 				var place: Variant = config.get_value("places", key, 0)
 				if place is int and place >= 1 and place <= 8: places[key] = place
@@ -74,11 +84,13 @@ func save_data() -> bool:
 	if not enabled: return true
 	var config := ConfigFile.new()
 	for key in values: config.set_value("settings", key, values[key])
-	for key in records: config.set_value("records", key, records[key])
+	for key in prior_races: config.set_value("records",key,prior_races[key])
+	for key in records: config.set_value("adventure_records",key,records[key])
 	for key in places: config.set_value("places", key, places[key])
 	for key in trophies: config.set_value("trophies", key, trophies[key])
 	for key in skill_records: config.set_value("skills", key, skill_records[key])
-	for key in trial_records: config.set_value("trial", key, trial_records[key])
+	for key in prior_trials: config.set_value("trial",key,prior_trials[key])
+	for key in trial_records: config.set_value("adventure_trial",key,trial_records[key])
 	config.set_value("racer", "character", selected_character)
 	config.set_value("racer", "course", selected_course)
 	config.set_value("racer", "mode", selected_mode)
@@ -176,7 +188,7 @@ func load_ghost(course: int, mode: String = "cats") -> Dictionary:
 	return {"character": character, "samples": samples}
 
 func _ghost_path(course: int, mode: String) -> String:
-	return file_path.get_base_dir().path_join("ghost_%s_%d.bin" % [mode, course])
+	return file_path.get_base_dir().path_join("adventure_ghost_%s_%d.bin" % [mode, course])
 
 func record_skill(course: int, count: int, mode: String) -> void:
 	if course < 0 or course >= TRACKS or mode not in ["cats", "minecraft"]: return
@@ -186,12 +198,17 @@ func record_skill(course: int, count: int, mode: String) -> void:
 		save_data()
 
 # Derive two stars from existing saves, so earlier podiums and trials count.
+func _award_time(course: int, mode: String) -> float:
+	var time := trial_best(course,mode)
+	var previous := float(prior_trials.get("%s_%d" % [mode,course], -1.0))
+	return previous if previous > 0 and (time < 0 or previous < time) else time
+
 func stars(course: int, mode: String) -> Array[bool]:
 	var podium := false
 	for level in range(2, 5):
 		var place := best_place(course, level, mode)
 		if place >= 1 and place <= 3: podium = true
-	var time := trial_best(course, mode)
+	var time := _award_time(course, mode)
 	var count := int(skill_records.get("%s_%d" % [mode, course], 0))
 	return [podium, count >= int(Data.CHALLENGES[course][1]), time > 0 and time <= Data.TRIAL_TARGET[course]]
 
@@ -216,7 +233,7 @@ func paint_unlocked(paint: int) -> bool:
 			for mode in ["cats", "minecraft"]:
 				var all_set := true
 				for course in range(TRACKS):
-					if trial_best(course, mode) < 0: all_set = false
+					if _award_time(course, mode) < 0: all_set = false
 				if all_set: return true
 			return false
 	return false

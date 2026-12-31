@@ -2,9 +2,19 @@
 
 **Doodle Rally** is a Godot kart racer for macOS, Windows and Linux. Pick a cat or a Block Racer and drift through 15 tracks across five cups. Race seven rivals, chase your own ghost in a time trial or share the screen with up to four players.
 
-**[Download 1.8.0](https://github.com/manynames3/doodle-rally/releases/tag/v1.8.0)** · [Release notes](docs/releases/1.8.0.md) · [Controls](#controls)
+**[Download 2.0.0](https://github.com/manynames3/doodle-rally/releases/tag/v2.0.0)** · [Release notes](docs/releases/2.0.0.md) · [Controls](#controls)
 
 Sharing a keyboard? Press **Esc** or **Start** during a race. The pause screen shows each player's current bindings side by side, including any keys you changed.
+
+## Track Adventure in 2.0.0
+
+All 15 courses now have distinct routes. Each has two opening ramps, a raised shortcut and a final-lap jump.
+
+- Follow the checkered flags to a ramp. Approach at speed, tap Drift in the air for a trick and straighten the kart before landing for a turbo. On touchscreens the Drift button changes to Trick in flight.
+- Fly through the gold cat-ear ring to earn one boost charge. A clean landing after a ring gives the longest turbo.
+- Enter the blue lane at the start of the raised bridge. Stay between its stripes for an exit boost, or keep to the lower road to pick up a boost strip before the bridge.
+- Watch for moving obstacle markers. Bubble Shield absorbs an impact. Lap two adds a crossing on the lower road and the last lap opens a red ramp over a new obstacle. Split-screen players share the course changes.
+- Time trials on these roads start a separate set of times and ghosts. Previous trial results still count toward earned stars and paint.
 
 ## Race day in 1.8.0
 
@@ -18,7 +28,7 @@ Check the distances beside your portrait to see who is closing in. Release your 
 
 Each of the 15 tracks offers three stars per roster. Finish on the podium at any difficulty, complete the displayed skill goal in one solo race or cup round, and beat or match the three-lap target in Time Trial. These can come from separate runs. Earlier podiums and trial records count.
 
-Follow a fast rival in the same lane for one second to get a slipstream boost. Watch the blue slipstream meter beside your kart. A gold drift charge counts toward super drift goals. Clean laps allow kart contact, but hitting a fence or resetting breaks the streak for that lap.
+Follow a fast rival in the same lane for one second to get a slipstream boost. Watch the blue slipstream meter beside your kart. A gold drift charge counts toward super drift goals. Clean laps allow kart contact, but hitting a fence, taking a course hazard hit or resetting breaks the streak for that lap.
 
 Earn 5, 20 or 45 stars in one roster to unlock Lagoon, Berry Pop or Aurora for either roster. In the garage, use Q and E or the controller bumpers to preview and equip an unlocked paint. Local multiplayer still awards cup trophies, with individual stars reserved for solo play.
 
@@ -91,20 +101,21 @@ The 1.5.0 review gallery follows. The visual review gallery is in [docs/SCREENSH
 | [1.6.3](docs/releases/1.6.3.md) | A pause-screen controls table that follows your current bindings. |
 | [1.7.0](docs/releases/1.7.0.md) | Rally Club adds course stars, slipstream boosts, paint rewards and new race visuals. |
 | [1.8.0](docs/releases/1.8.0.md) | Race Day adds rival gaps, illustrated item prompts, drift cues, new track signs and a podium celebration. |
+| [2.0.0](docs/releases/2.0.0.md) | Track Adventure adds 15 distinct routes, aerial tricks, bridge shortcuts and moving obstacles. |
 
 Each release keeps earlier screenshots and verification evidence in the versioned folders under [`screenshots/`](screenshots/) and [`docs/test-results/`](docs/test-results/). The current build record is [BUILD_STATUS.md](BUILD_STATUS.md); release notes are in [`docs/releases/`](docs/releases/).
 
 ## Play a desktop build
 
-Choose the archive for your computer from the [1.8.0 release](https://github.com/manynames3/doodle-rally/releases/tag/v1.8.0). You can play without installing Godot.
+Choose the archive for your computer from the [2.0.0 release](https://github.com/manynames3/doodle-rally/releases/tag/v2.0.0). You can play without installing Godot.
 
 | Platform | Download | Start |
 | --- | --- | --- |
-| macOS | `Doodle_Rally_1.8.0_Mac.zip` | Unzip and open the Doodle Rally app. The universal bundle supports Apple silicon and Intel. |
-| Windows | `Doodle_Rally_1.8.0_Windows.zip` | Extract the folder and run `DoodleRally.exe`. |
-| Linux | `Doodle_Rally_1.8.0_Linux.tar.gz` | Unpack the archive and run `DoodleRally.x86_64`. |
+| macOS | `Doodle_Rally_2.0.0_Mac.zip` | Unzip and open the Doodle Rally app. The universal bundle supports Apple silicon and Intel. |
+| Windows | `Doodle_Rally_2.0.0_Windows.zip` | Extract the folder and run `DoodleRally.exe`. |
+| Linux | `Doodle_Rally_2.0.0_Linux.tar.gz` | Unpack the archive and run `DoodleRally.x86_64`. |
 
-Windows and Linux require a Direct3D 12 or Vulkan capable graphics card. The [release notes](docs/releases/1.8.0.md) list physical PC and controller checks and Mac notarization as outstanding. See [the build guide](docs/RELEASING.md) for packaging details.
+Windows and Linux require a Direct3D 12 or Vulkan capable graphics card. The [release notes](docs/releases/2.0.0.md) list physical PC and controller checks and Mac notarization as outstanding. See [the build guide](docs/RELEASING.md) for packaging details.
 
 The title menu orders its choices as **Cat Racers**, **Block Racers**, **Garage**, and **Options**. Each mode opens its racer selection, followed by course selection and **Easy**, **Medium**, or **Hard** difficulty. Garage is a secondary animated racer showroom with stats and a shortcut to course choice; the mode flows remain the full racer-selection route. Easy keeps the previous default rival pace; Medium and Hard raise the competition. The BenJam Games logo appears briefly when the app launches and can be skipped with any key, click, or controller button.
 
@@ -170,6 +181,6 @@ python3 tools/export_mac.py --godot /path/to/Godot.app/Contents/MacOS/Godot --te
 python3 tools/test_release.py
 ```
 
-`tools/test.py` runs simulation, menu, roster, integration, world, audio, and collision checks. `tools/test_render.py` runs the release cases from source under Forward+ on macOS with Metal or Linux with Vulkan and xvfb. `game/tests/benchmark_difficulty.gd` replays all three difficulty levels on each course. `tools/test_release.py` launches the packaged app through the title, every selected-cat preview, track, Garage, race items, drive, and results screens and records fresh screenshots. The current verification record is [BUILD_STATUS.md](BUILD_STATUS.md), with release notes in [docs/releases/](docs/releases/). `tools/make_capsules.py` and `tools/make_trailer.py` rebuild the Steam capsules and trailer in `store/`.
+`tools/test.py` runs simulation, menu, roster, integration, world, course obstacle, audio, and collision checks. `tools/test_render.py` runs the release cases from source under Forward+ on macOS with Metal or Linux with Vulkan and xvfb. `game/tests/benchmark_difficulty.gd` replays all three difficulty levels on each course. `tools/test_release.py` launches the packaged app through the title, every selected-cat preview, track, Garage, race items, drive, and results screens and records fresh screenshots. The current verification record is [BUILD_STATUS.md](BUILD_STATUS.md), with release notes in [docs/releases/](docs/releases/). `tools/make_capsules.py` and `tools/make_trailer.py` rebuild the Steam capsules and trailer in `store/`.
 
 Preferences are stored in Godot's separate **Doodle Rally Cat Racers** application data folder as `rally_3d.cfg`. The app does not read or change the original game's settings. Generated app bundles and temporary telemetry are excluded from the source repository.

@@ -74,7 +74,7 @@ var _ghost_cursor := 0
 var startup_splash: CanvasLayer
 
 func _ready() -> void:
-	get_window().title = "Doodle Rally — Cat Racers · 1.8.0"
+	get_window().title = "Doodle Rally — Cat Racers · 2.0.0"
 	_qa = "--qa" in OS.get_cmdline_user_args()
 	preferences.enabled = not _qa
 	if TouchDrive.enabled(): preferences.values.auto_accelerate = true
@@ -622,7 +622,7 @@ func _looking_back(player: int) -> bool:
 func _record_trial_tick() -> void:
 	var r: Dictionary = sim.racers[0]
 	if float(r.finish_time) < 0 and _ghost_run.size() < Prefs.GHOST_MAX_SAMPLES:
-		_ghost_run.append_array(PackedFloat32Array([float(r.distance), float(r.lane), float(r.angle), float(r.hop)]))
+		_ghost_run.append_array(PackedFloat32Array([float(r.distance), float(r.lane), float(r.angle), float(r.hop) + float(r.rise)]))
 	if _ghost.is_empty(): return
 	# Gap = our time now minus the ghost's time when it reached this distance.
 	var samples: PackedFloat32Array = _ghost.samples
@@ -653,11 +653,30 @@ func _update_karts(dt: float, interpolation: float = 1.0) -> void:
 		var r: Dictionary = sim.racers[i]
 		var distance := lerpf(float(r.get("previous_distance", r.distance)), float(r.distance), interpolation)
 		var lane := lerpf(float(r.get("previous_lane", r.lane)), float(r.lane), interpolation)
-		var hop := lerpf(float(r.get("previous_hop", r.hop)), float(r.hop), interpolation)
+		var hop := lerpf(float(r.get("previous_hop", r.hop)), float(r.hop)+float(r.rise), interpolation)
 		var angle := lerp_angle(float(r.get("previous_angle", r.angle)), float(r.angle), interpolation)
 		var base: Basis = world.frame(distance)
 		base = base.rotated(Vector3.UP, -angle)
-		karts[i].transform = Transform3D(base, world.sample(distance, lane) + Vector3.UP * hop)
+		var origin: Vector3 = world.sample(distance, lane) + Vector3.UP * hop
+		if not preferences.values.reduced_motion:
+			var pose := Basis.IDENTITY
+			if r.on_ramp:
+				pose = Basis(Vector3.RIGHT, .30 * sqrt(r.rise/2.1))
+			elif r.air_left > 0:
+				var progress: float = 1.0-r.air_left/r.air_total
+				pose = Basis(Vector3.RIGHT, lerpf(.27,-.17,progress))
+				if r.trick:
+					# Spin around the centre of the kart instead of swinging the tyres
+					# through the deck. Each driver has a distinct takeoff and tilt.
+					var spin := smoothstep(r.trick_at,.96,progress)*TAU
+					var axis: Vector3 = [Vector3.UP, Vector3.BACK, Vector3(0,.5,1), Vector3(0,1,-.5),
+						Vector3(0,.35,-1), Vector3.LEFT, Vector3(0,1,.35), Vector3.DOWN][r.character]
+					pose *= Basis(axis.normalized(),spin)
+			var pivot := Vector3.UP*1.45
+			origin += base * (pivot - pose*pivot)
+			base *= pose
+			origin.y -= .095*sin(PI*r.land/.32)
+		karts[i].transform = Transform3D(base, origin)
 		var drift := float(r.drift) if bool(r.drifting) else 0.0
 		karts[i].reduced_motion = bool(preferences.values.reduced_motion)
 		karts[i].animate(dt, float(r.speed), float(r.steer), drift, float(r.turbo) > 0, hop)
@@ -682,6 +701,12 @@ func _update_camera_for(p: int, dt: float, snap: bool) -> void:
 	# that are not an exact multiple of the 60 Hz simulation.
 	var interpolation := clampf(Engine.get_physics_interpolation_fraction(), 0, 1)
 	var render_distance := lerpf(float(r.get("previous_distance", r.distance)), float(r.distance), interpolation)
+	# A trick rotates around the axle midpoint. Follow the flight path itself,
+	# not the rotating model origin, so a roll does not lift the chase camera.
+	if r.air_left > 0 and r.trick:
+		var lane := lerpf(r.previous_lane,r.lane,interpolation)
+		var air := lerpf(r.previous_hop,r.hop,interpolation)
+		point = world.sample(render_distance,lane) + Vector3.UP*air
 	var direction: Vector3 = world.tangent(render_distance + 5)
 	var behind: Vector3 = world.tangent(render_distance - 5)
 	var looking_back := _looking_back(p) and state == "racing"
@@ -699,6 +724,10 @@ func _update_camera_for(p: int, dt: float, snap: bool) -> void:
 		var planar_distance := Vector2(relative.x, relative.z).length()
 		var influence := 1.0 - smoothstep(3.0, 9.0, planar_distance)
 		height = maxf(height, 3.6 + 2.1 * influence)
+	if r.air_left > 0:
+		var phase: float = 1.0-r.air_left/r.air_total
+		height += .8 * sin(phase*PI)
+		distance += 1.15 * sin(phase*PI)
 	var desired := point - behind * distance + Vector3.UP * height
 	var desired_aim := point + direction * 15 + Vector3.UP * 3.3
 	if snap: cam.position = desired

@@ -5,11 +5,13 @@ extends Node3D
 var length: float = 1200.0
 var road_width: float = 18.0
 var curve: Curve3D
+const CourseEvents = preload("res://scripts/course_events.gd")
+var adventure: RefCounted
 var item_spots: Array[Dictionary] = []
 var boost_spots: Array[Dictionary] = []
 var _course: int = 1  # scenery theme: 0 desk, 1 quarry, 2 neon city, 3 seaside
 var _track: int = 1
-var _layout: int = 0
+var _scenery_seed: int = 0
 var _reverse: bool = false
 var _mode: String = "cats"
 var _rng := RandomNumberGenerator.new()
@@ -31,17 +33,29 @@ const NEON_RIGHT := Color("e755bc")
 const SHORE_SUN := Vector3(0.51, 0.19, -1.0)
 const Data = preload("res://scripts/rally_data.gd")
 # Road control points per layout, before the theme's height profile is applied.
-# Layouts were checked offline: no turn tighter than 20 m radius, no two road
-# parts within 60 m of each other, and clear of the fixed landmarks.
+# One authored path per race. Map previews and the driving curve use the same knots.
 const LAYOUTS := [
+	[Vector3(-89, 30, 176), Vector3(-89, 30, 50), Vector3(-141, 40, -52), Vector3(-141, 48, -187), Vector3(-38, 63, -238), Vector3(72, 59, -201), Vector3(173, 47, -200), Vector3(189, 35, -97), Vector3(86, 34, -10), Vector3(120, 47, 95), Vector3(123, 36, 209), Vector3(-2, 29, 248)],
 	[Vector3(-70, 30, 180), Vector3(-70, 30, 65), Vector3(-73, 33, -62), Vector3(-134, 46, -147), Vector3(-113, 61, -246), Vector3(14, 66, -276), Vector3(125, 56, -222), Vector3(154, 44, -117), Vector3(104, 35, -26), Vector3(175, 29, 59), Vector3(140, 29, 172), Vector3(46, 30, 241), Vector3(-40, 30, 242)],
+	[Vector3(-103, 30, 160), Vector3(-103, 30, 36), Vector3(-183, 47, -62), Vector3(-184, 60, -207), Vector3(-72, 64, -242), Vector3(12, 49, -187), Vector3(115, 39, -174), Vector3(190, 32, -88), Vector3(170, 42, 26), Vector3(81, 48, 66), Vector3(88, 37, 188), Vector3(0, 30, 236)],
 	[Vector3(-60, 30, 190), Vector3(-60, 31, 80), Vector3(-50, 38, -10), Vector3(-120, 48, -60), Vector3(-165, 56, -150), Vector3(-110, 63, -235), Vector3(-10, 64, -215), Vector3(60, 60, -265), Vector3(150, 52, -215), Vector3(160, 44, -120), Vector3(110, 38, -50), Vector3(180, 32, 15), Vector3(205, 30, 100), Vector3(140, 29, 185), Vector3(50, 30, 240), Vector3(-30, 30, 255)],
-	[Vector3(-80, 30, 160), Vector3(-80, 32, 40), Vector3(-70, 40, -80), Vector3(-160, 50, -130), Vector3(-190, 58, -220), Vector3(-90, 62, -262), Vector3(50, 64, -245), Vector3(180, 56, -185), Vector3(195, 46, -90), Vector3(140, 40, -10), Vector3(150, 34, 80), Vector3(200, 31, 170), Vector3(120, 30, 245), Vector3(10, 30, 250), Vector3(-50, 30, 225)]]
+	[Vector3(-68, 30, 170), Vector3(-68, 30, 50), Vector3(-82, 34, -63), Vector3(-174, 46, -115), Vector3(-164, 59, -228), Vector3(-49, 65, -262), Vector3(53, 53, -200), Vector3(166, 39, -220), Vector3(186, 37, -112), Vector3(109, 48, -11), Vector3(173, 46, 80), Vector3(125, 35, 182), Vector3(22, 30, 237)],
+	[Vector3(-107, 30, 142), Vector3(-107, 30, 30), Vector3(-179, 46, -51), Vector3(-174, 51, -163), Vector3(-65, 59, -189), Vector3(28, 67, -245), Vector3(140, 53, -213), Vector3(156, 40, -99), Vector3(46, 30, -27), Vector3(52, 38, 62), Vector3(135, 45, 133), Vector3(97, 35, 230), Vector3(-39, 29, 229)],
+	[Vector3(-75, 30, 191), Vector3(-75, 30, 57), Vector3(-177, 41, -44), Vector3(-200, 44, -163), Vector3(-90, 60, -266), Vector3(56, 66, -264), Vector3(182, 57, -172), Vector3(160, 47, -31), Vector3(230, 40, 75), Vector3(219, 31, 203), Vector3(120, 35, 245), Vector3(16, 36, 237)],
+	[Vector3(-80, 30, 160), Vector3(-80, 32, 40), Vector3(-70, 40, -80), Vector3(-160, 50, -130), Vector3(-190, 58, -220), Vector3(-90, 62, -262), Vector3(50, 64, -245), Vector3(180, 56, -185), Vector3(195, 46, -90), Vector3(140, 40, -10), Vector3(150, 34, 80), Vector3(200, 31, 170), Vector3(120, 30, 245), Vector3(10, 30, 250), Vector3(-50, 30, 225)],
+	[Vector3(-132, 30, 180), Vector3(-132, 30, 35), Vector3(-74, 40, -65), Vector3(-127, 56, -195), Vector3(-25, 65, -267), Vector3(113, 60, -262), Vector3(172, 42, -165), Vector3(93, 37, -52), Vector3(150, 50, 52), Vector3(200, 49, 156), Vector3(106, 33, 248), Vector3(-30, 30, 260)],
+	[Vector3(-113, 30, 147), Vector3(-113, 30, 29), Vector3(-160, 43, -91), Vector3(-150, 58, -204), Vector3(-63, 65, -227), Vector3(40, 51, -145), Vector3(154, 44, -177), Vector3(214, 36, -80), Vector3(112, 44, 20), Vector3(128, 38, 141), Vector3(40, 33, 250), Vector3(-81, 30, 237)],
+	[Vector3(-75, 30, 158), Vector3(-75, 30, 33), Vector3(-151, 37, -57), Vector3(-177, 46, -158), Vector3(-91, 60, -249), Vector3(32, 67, -204), Vector3(166, 51, -186), Vector3(193, 38, -68), Vector3(89, 32, 25), Vector3(167, 42, 138), Vector3(92, 37, 241), Vector3(-18, 30, 231)],
+	[Vector3(-79, 30, 156), Vector3(-79, 30, 39), Vector3(-170, 40, -63), Vector3(-148, 54, -168), Vector3(-47, 63, -193), Vector3(56, 52, -266), Vector3(166, 41, -213), Vector3(143, 32, -96), Vector3(183, 40, 14), Vector3(194, 53, 132), Vector3(73, 46, 154), Vector3(-18, 30, 235)],
+	[Vector3(-121, 30, 154), Vector3(-121, 30, 25), Vector3(-174, 43, -89), Vector3(-111, 49, -196), Vector3(12, 40, -163), Vector3(118, 59, -224), Vector3(196, 60, -143), Vector3(181, 47, -31), Vector3(100, 34, 43), Vector3(156, 41, 156), Vector3(70, 32, 236), Vector3(-41, 30, 239)],
+	[Vector3(-118, 30, 157), Vector3(-118, 30, 44), Vector3(-54, 44, -55), Vector3(-165, 48, -171), Vector3(-98, 65, -279), Vector3(38, 57, -264), Vector3(167, 45, -192), Vector3(211, 37, -52), Vector3(122, 44, 65), Vector3(95, 56, 203), Vector3(-39, 30, 250)],
+	[Vector3(-84, 30, 173), Vector3(-84, 30, 52), Vector3(-181, 44, -48), Vector3(-204, 52, -187), Vector3(-109, 61, -252), Vector3(33, 65, -282), Vector3(136, 55, -237), Vector3(106, 39, -106), Vector3(196, 44, -22), Vector3(235, 50, 104), Vector3(138, 39, 203), Vector3(23, 30, 252)]
+]
 
 
 ## Planar road outline for a track (x, z), used by menus to draw its map.
 static func outline(track: int) -> PackedVector2Array:
-	var points: Array = LAYOUTS[Data.LAYOUT[track]].duplicate()
+	var points: Array = LAYOUTS[track].duplicate()
 	if Data.REVERSED[track]:
 		points.reverse()
 		points.push_front(points.pop_back())
@@ -56,11 +70,11 @@ func build(track: int, mode: String = "cats") -> void:
 		child.queue_free()
 	_track = clampi(track, 0, Data.TRACK_COUNT - 1)
 	_course = Data.THEME[_track]
-	_layout = Data.LAYOUT[_track]
+	_scenery_seed = Data.SCENERY_SEED[_track]
 	_reverse = Data.REVERSED[_track]
 	_mode = mode
-	# The original three tracks keep their exact scenery seed.
-	_rng.seed = 90817 + _course * 911 + _layout * 53 + (7 if _reverse else 0)
+	# Keep the scenery seed independent of path edits.
+	_rng.seed = 90817 + _course * 911 + _scenery_seed * 53 + (7 if _reverse else 0)
 	_materials.clear()
 	_batches.clear()
 	_waterfalls.clear()
@@ -82,11 +96,8 @@ func build(track: int, mode: String = "cats") -> void:
 		if _course == 0: _desk_crayons()
 		if _course == 1: _trail_lanterns()
 	_start_gate()
-	for fraction in [0.125, 0.34, 0.56, 0.78, 0.93]:
-		for lane in [-5.3, 0.0, 5.3]:
-			item_spots.append({"distance": length * float(fraction), "lane": float(lane)})
-	for fraction in [0.23, 0.47, 0.7, 0.88]:
-		boost_spots.append({"distance": length * float(fraction), "lane": -3.6 if int(float(fraction) * 100.0) % 2 == 0 else 3.6})
+	adventure = CourseEvents.new(_track,length,_course)
+	adventure.populate(self)
 	_flush_batches()
 	set_process(_animations_enabled and _course != 0)
 
@@ -119,9 +130,9 @@ func _make_curve() -> void:
 	curve = Curve3D.new()
 	curve.bake_interval = 1.5
 	var points: Array[Vector3] = []
-	points.assign(LAYOUTS[_layout])
+	points.assign(LAYOUTS[_track])
 	if _reverse:
-		# Same road driven the other way, still starting at the first point. Gates,
+		# Rewind races run their own variants in the opposite direction. Gates,
 		# signs and bridges follow the curve's frame, so they turn round with it.
 		points.reverse()
 		points.push_front(points.pop_back())
@@ -1511,7 +1522,14 @@ func _digital_portal(distance: float, title: String, primary: StandardMaterial3D
 			var a1: float = float(segment + 1) / float(segments) * TAU
 			var start: Vector3 = center + basis.x * (cos(a0) * radius) + Vector3.UP * (sin(a0) * radius)
 			var end: Vector3 = center + basis.x * (cos(a1) * radius) + Vector3.UP * (sin(a1) * radius)
+			# End each arc outside the shoulders. A closed inner ring would
+			# pass across the road at driver height on the way out of a bend.
+			if segment >= 19 and segment < 29: continue
 			_beam(start, end, 0.86 if ring == 0 else 0.42, ring_material)
+		for side in [-1,1]:
+			var angle := 3.0*TAU/segments
+			var foot: Vector3 = road_point + basis.x*side*radius*cos(angle)
+			_beam(foot,foot+Vector3.UP*(17.0-radius*sin(angle)),.86 if ring==0 else .42,ring_material)
 	var front := center + Vector3.UP * 19.6
 	if _studio_enabled():
 		_stamp("box", front, Vector3(21, 4.6, 0.8), _mat("portal_board", Color("171635")), basis)

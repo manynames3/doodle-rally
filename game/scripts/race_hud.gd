@@ -563,7 +563,7 @@ func _driver_name(character: int) -> String:
 func _binding(index: int) -> String:
 	if using_controller or (compact and player_index >= 2): return _pad(index)
 	var prefix := "p%d_" % (player_index+1) if compact else "r_"
-	return _key_name(prefix + ("item" if index==0 else "boost"))
+	return _key_name(prefix + ("item" if index==0 else ("drift" if index==3 else "boost")))
 
 func _item_icon(center: Vector2, item: String) -> void:
 	if item_art.has(item):
@@ -590,6 +590,9 @@ func _expression(rect: Rect2, ch: int, hurt: bool) -> void:
 
 func race_event(event: Dictionary) -> void:
 	match event.kind:
+		"takeoff":
+			announcement_time = 0
+			return
 		"hit", "wall", "bump": impact_at = sim.race_time
 		"lap":
 			lap_at = sim.race_time
@@ -647,9 +650,58 @@ func _nameplates(r: Dictionary, order: Array[int]) -> void:
 		used.append(tag)
 		if compact or used.size()==2: break
 
+func _mark_obstacle(r: Dictionary) -> void:
+	if not race_camera or not sim.adventure or r.air_left > 0 or r.upper: return
+	var d := fposmod(r.distance,sim.track_length)
+	for o in sim.adventure.obstacles:
+		var gap: float = o.d-d
+		if o.stage > sim.stage or gap < 3 or gap > 72: continue
+		var pos: Vector2 = sim.adventure.motion(o,sim.race_time)
+		var point: Vector3 = _world.sample(o.d,pos.x)+Vector3.UP*(4.15+pos.y)
+		if race_camera.is_position_behind(point): return
+		var view_size := Vector2(race_camera.get_viewport().size)
+		if view_size.x < 1 or view_size.y < 1: return
+		var canvas := size/_scale
+		var at := race_camera.unproject_position(point)*(get_viewport_rect().size/_scale if touch else canvas)/view_size
+		if touch: at.x -= offset_left/_scale
+		if at.x < 118 or at.x > canvas.x-195 or at.y < 215 or at.y > canvas.y*.62: return
+		draw_set_transform(Vector2.ZERO,0,Vector2.ONE*_scale)
+		var radius := lerpf(22,14,gap/72)
+		draw_colored_polygon(PackedVector2Array([at+Vector2(0,radius*1.48),at+Vector2(-radius,.0),at+Vector2(radius,.0)]),NAVY)
+		disk(at,radius,NAVY)
+		disk(at,radius-3,RED)
+		label_at(at,"!",roundi(radius*1.52),Color.WHITE,2)
+		return
+
+func _course_hint(r: Dictionary) -> String:
+	if not sim.adventure or r.finish_time >= 0: return ""
+	if r.air_left > 0:
+		if r.ring_hit: return "RING!   +1 BOOST"
+		if r.trick: return sim.adventure.TRICKS[r.character].to_upper()+"!"
+		if r.air_left < .35*r.air_total: return "LAND STRAIGHT"
+		var key_name := "DRIFT" if touch else _binding(3)
+		return "TAP " + key_name.to_upper() + " FOR TRICK"
+	var plan: RefCounted = sim.adventure
+	var d := fposmod(r.distance,sim.track_length)
+	for ramp in plan.ramps:
+		if ramp.stage > sim.stage or ramp.d-d < 0 or ramp.d-d > 85: continue
+		var word := "BIG AIR" if ramp.stage == 3 else "JUMP"
+		if is_equal_approx(ramp.d,plan.ramps[plan.ring_index].d): word = "RING JUMP"
+		return word + ("   LEFT" if ramp.lane < 0 else "   RIGHT")
+	var entry: float = plan.bridge.d-d
+	if entry > 0 and entry < 79:
+		var route: String = plan.ROUTES[course].to_upper()
+		return route + ("   LEFT" if plan.bridge.side < 0 else "   RIGHT")
+	if r.upper: return "HOLD THE BLUE LINE"
+	for o in plan.obstacles:
+		if o.stage <= sim.stage and o.d-d > 0 and o.d-d < 72:
+			return "DODGE   "+o.kind.to_upper()
+	return ""
+
 func _signals(r: Dictionary) -> void:
 	_anchor(.5,0)
 	var lap_age: float = sim.race_time-lap_at
+	var hint := _course_hint(r)
 	if countdown > -.75:
 		var n := clampi(ceili(countdown),0,3)
 		var phase := clampf(n-countdown,0,1)
@@ -669,6 +721,19 @@ func _signals(r: Dictionary) -> void:
 		_checks(Vector2(x-166,193),8,SUN)
 		_checks(Vector2(x+126,193),8,SUN)
 		label_at(Vector2(x,203),"FINAL LAP!" if r.lap==Sim.LAPS else "LAP %d / %d"%[r.lap,Sim.LAPS],48,SUN)
+	elif not hint.is_empty():
+		var w := RACE_FONT.get_string_size(hint,0,-1,28).x+54
+		var color := AQUA if r.upper or r.air_left > 0 else SUN
+		band(720-w*.5,138,w,43,NAVY,9)
+		band(720-w*.5,138,8,43,color,9)
+		label_at(Vector2(720,159),hint,28,color)
+		if hint.ends_with("LEFT") or hint.ends_with("RIGHT"):
+			var side := -1.0 if hint.ends_with("LEFT") else 1.0
+			for j in 2:
+				var tip := Vector2(720+side*(w*.5+20+j*15),159)
+				var pts := PackedVector2Array([tip-Vector2(side*9,12),tip,tip-Vector2(side*9,-12)])
+				draw_polyline(pts,NAVY,12,true)
+				draw_polyline(pts,color,6,true)
 	elif announcement_time>0:
 		var width := RACE_FONT.get_string_size(announcement,0,-1,30).x+60
 		pill(720-width*.5,145,width,50,GLASS)
@@ -698,6 +763,7 @@ func _draw() -> void:
 		return
 	_course_panel(r,trial)
 	if not trial: _nameplates(r,order)
+	_mark_obstacle(r)
 	if touch: _touch_dash(r,trial)
 	else:
 		if not trial: _pickup(r)

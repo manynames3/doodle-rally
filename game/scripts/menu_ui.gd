@@ -858,7 +858,7 @@ func _show_controls() -> void:
 			["Steer", "Hold an arrow or slide your thumb between the two."],
 			["Accelerate", "Auto-accelerate is on by default. Turn it off in Options for a gas pedal."],
 			["Brake", "Hold BRAKE to slow down before a tight turn."],
-			["Drift", "Steer and hold DRIFT. Release on blue or gold for a turbo."],
+			["Drift", "Hold through turns. Tap in the air for a trick."],
 			["Boost", "Tap BOOST when you have enough charge. Follow a rival to slipstream."],
 			["Items", "Drive through a box, then tap ITEM to use your pickup."],
 			["Look back", "Hold LOOK to see the other racers behind you."],
@@ -882,7 +882,7 @@ func _show_controls() -> void:
 	_label(_stage,"Pause",Rect2(199,637,368,37),23)
 	_label(_stage,"Esc",Rect2(604,637,292,37),21,GOLD,true)
 	_label(_stage,"Start / Options",Rect2(938,637,296,37),21)
-	_label(_stage,"Stay close behind a moving rival for one second to slipstream. Release a charged drift for a mini-turbo.\nHop over traps or time Pawfect Parry to reflect a hit. Pause for local multiplayer controls.",Rect2(170,682,1100,70),18,Color("cadbcf"),true)
+	_label(_stage,"Take a striped ramp and tap Drift in the air. Land straight for a turbo. Fly through a ring for a boost.\nFollow the blue bridge for a shortcut. Dodge moving obstacles and watch for the red final-lap ramp.",Rect2(170,682,1100,70),18,Color("cadbcf"),true)
 	_button(_stage,"LET'S RACE!   →",Rect2(1085,797,317,73),show_characters,true)
 	_button(_stage,"Back" if touch else "B / Esc   Back",Rect2(37,810,218,56),show_title)
 	var reset_keys := _button(_stage,"Reset keys",Rect2(276,810,200,56),func(): _preference("key_bindings", {}); _show_controls())

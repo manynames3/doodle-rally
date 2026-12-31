@@ -17,6 +17,8 @@ var racers: Array[Dictionary] = []
 var pickups: Array[Dictionary] = []
 var hazards: Array[Dictionary] = []
 var events: Array[Dictionary] = []
+var adventure: RefCounted
+var stage := 1
 var race_time := 0.0
 var finished := false
 var track_length := 1000.0
@@ -36,6 +38,8 @@ var _hazard_serial := 0
 ## `others` is the other humans' characters: one int (-1 for none) or an Array.
 func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "cats", others: Variant = -1, rivals: int = 7) -> void:
 	world = track
+	adventure = track.get("adventure")
+	stage = 1
 	track_length = float(world.length)
 	road_half = float(world.road_width) * 0.5
 	difficulty = clampi(level, 2, 4)
@@ -64,7 +68,8 @@ func setup(track: Node3D, character: int, level: int = 0, racer_mode: String = "
 		racers.append({"character": roster[i], "distance": d, "lane": -3.2 if grid_slot % 2 == 0 else 3.2,
 			"speed": 0.0, "angle": 0.0, "steer": 0.0, "boost": 100.0, "turbo": 0.0,
 			"drift": 0.0, "drift_direction": 0.0, "drifting": false, "hop": 0.0,
-			"hop_timer": 0.0, "stun": 0.0, "shield": 0.0, "parry": 0.0, "item": "", "finish_time": -1.0,
+			"air_left":0.0, "air_total":0.0, "rise":0.0, "land":0.0, "trick":false, "trick_at":0.0,
+			"upper":false, "on_ramp":false, "held_drift":false, "ring_hit":false, "hop_timer": 0.0, "stun": 0.0, "shield": 0.0, "parry": 0.0, "item": "", "finish_time": -1.0,
 			"draft": 0.0, "draft_cooldown": 0.0, "lap_clean": true, "splits": [],
 			"skills": {"drifts":0, "supers":0, "pads":0, "items":0, "clean":0, "drafts":0},
 			"lap": 1, "last_lap_at": 0.0, "lap_time": 0.0, "best_lap": -1.0,
@@ -82,6 +87,18 @@ func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
 	if finished or dt <= 0: return
 	dt = minf(dt, 0.05)
 	race_time += dt
+	# One physical course for the whole field, including split-screen. Never deploy
+	# a new ramp or moving prop immediately in front of a trailing driver.
+	if adventure and stage < LAPS:
+		var ready := false
+		for h in humans:
+			if racers[h].lap > stage: ready = true
+		if ready:
+			var spawn: float = adventure.obstacles[stage].d
+			for driver in racers:
+				var ahead := wrapf(spawn-driver.distance,-track_length*.5,track_length*.5)
+				if ahead > -8 and ahead < 92: ready = false
+			if ready: stage += 1
 	for pickup in pickups: pickup.cooldown = maxf(0, float(pickup.cooldown) - dt)
 	for hazard in hazards:
 		hazard.life = float(hazard.life) - dt
@@ -107,7 +124,7 @@ func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
 		r.bump_cooldown = maxf(0, float(r.bump_cooldown) - dt)
 		r.boost = minf(100, float(r.boost) + dt * 5.5)
 		r.hop_timer = maxf(0, float(r.hop_timer) - dt)
-		r.hop = sin((1.0 - float(r.hop_timer) / 0.55) * PI) * 1.3 if float(r.hop_timer) > 0 else 0.0
+		if r.air_left <= 0: r.hop = sin((1.0 - float(r.hop_timer) / 0.55) * PI) * 1.3 if float(r.hop_timer) > 0 else 0.0
 		if i < humans: _player_step(r, _controls_of(i), dt, i)
 		else: _ai_step(r, i, dt)
 		var safe_lane := road_half - lateral_extent(float(r.angle))
@@ -127,6 +144,10 @@ func tick(dt: float, controls: Dictionary, extra: Variant = {}) -> void:
 		if float(r.finish_time) >= 0: continue
 		var old_d := start_distances[i]
 		_check_pickups(r, i, old_d)
+		if adventure:
+			var held: bool = i < humans and _controls_of(i).get("drift",false)
+			adventure.step(self, i, old_d, dt, held and not r.held_drift)
+			r.held_drift = held
 		_check_hazards(r, i)
 		var new_lap := clampi(int(maxf(0, float(r.distance)) / track_length) + 1, 1, LAPS + 1)
 		if new_lap > int(r.lap):
@@ -184,7 +205,7 @@ func _player_step(r: Dictionary, controls: Dictionary, dt: float, index: int = 0
 	var steer := clampf(float(controls.get("steer", 0)), -1, 1)
 	var throttle := clampf(float(controls.get("throttle", 0)), 0, 1)
 	var brake := clampf(float(controls.get("brake", 0)), 0, 1)
-	var wants_drift := bool(controls.get("drift", false)) and float(r.speed) > 10
+	var wants_drift: bool = bool(controls.get("drift", false)) and float(r.speed) > 10 and r.air_left <= 0
 	var character := int(r.character)
 	if bool(controls.get("boost", false)) and float(r.boost) >= BOOST_COST and float(r.stun) <= 0:
 		r.boost = float(r.boost) - BOOST_COST
@@ -195,6 +216,10 @@ func _player_step(r: Dictionary, controls: Dictionary, dt: float, index: int = 0
 		r.lap_clean = false
 		r.lane = 0.0
 		r.angle = 0.0
+		r.air_left = 0.0
+		r.trick = false
+		r.hop_timer = 0.0
+		r.hop = 0.0
 		r.speed = 8.0
 		r.stun = 0.0
 		events.append({"kind": "reset", "text": "Back on track", "player": index})
@@ -225,6 +250,7 @@ func _player_step(r: Dictionary, controls: Dictionary, dt: float, index: int = 0
 	var speed_fraction := clampf(float(r.speed) / 25, 0, 1)
 	var turn_rate := 1.10 * float(Data.HANDLING[character]) * speed_fraction
 	if wants_drift: turn_rate *= 1.28
+	if r.air_left > 0: turn_rate *= .65
 	r.angle = float(r.angle) + steer * turn_rate * dt
 	# A gentle steering assist damps overcorrection, while input still controls the actual heading.
 	var align := 2.0
@@ -262,6 +288,8 @@ func _ai_step(r: Dictionary, i: int, dt: float) -> void:
 			if ahead < 28 and float(p.cooldown) <= 0:
 				target_lane = float(p.lane)
 				break
+	if adventure:
+		target_lane = adventure.ai_lane(r, i, fposmod(r.distance,track_length), race_time, stage, target_lane)
 	# A visible Treat Trail is a lure: rivals without a Bubble Shield will
 	# briefly leave their ideal line to chase it, giving the player a setup.
 	if float(r.shield) <= 0:
@@ -424,7 +452,7 @@ func _use_item(index: int) -> void:
 	if index < humans: events.append({"kind": "item", "text": item_name(item) + "!", "player": index})
 
 func _check_hazards(r: Dictionary, index: int) -> void:
-	if float(r.hop) > 0.55: return
+	if float(r.hop) + float(r.rise) > 0.55: return
 	for hazard in hazards:
 		if int(hazard.owner) == index or float(hazard.life) <= 0: continue
 		var delta := absf(wrapf(float(r.distance) - float(hazard.distance), -track_length / 2, track_length / 2))
@@ -503,6 +531,7 @@ func _bump_cars() -> void:
 func contact_between(a: Dictionary, b: Dictionary) -> Dictionary:
 	var delta := Vector2(float(a.lane) - float(b.lane), wrapf(float(a.distance) - float(b.distance), -track_length * .5, track_length * .5))
 	if absf(delta.x) > 6.0 or absf(delta.y) > 6.0: return {}
+	if adventure and absf(a.hop + a.rise - b.hop - b.rise) > 3.6: return {}
 	var aa := float(a.angle)
 	var ab := float(b.angle)
 	var right_a := Vector2(cos(aa), -sin(aa))
@@ -541,7 +570,7 @@ static func lateral_extent(angle: float) -> float:
 func _store_previous(r: Dictionary) -> void:
 	r.previous_distance = float(r.distance)
 	r.previous_lane = float(r.lane)
-	r.previous_hop = float(r.hop)
+	r.previous_hop = float(r.hop) + float(r.rise)
 	r.previous_angle = float(r.angle)
 
 func snap_interpolation() -> void:
@@ -549,7 +578,7 @@ func snap_interpolation() -> void:
 
 func _update_transforms() -> void:
 	for r in racers:
-		r.position = world.sample(float(r.distance), float(r.lane)) + Vector3.UP * float(r.hop)
+		r.position = world.sample(float(r.distance), float(r.lane)) + Vector3.UP * (r.hop + r.rise)
 		var forward: Vector3 = world.tangent(float(r.distance))
 		r.yaw = atan2(-forward.x, -forward.z) - float(r.angle)
 

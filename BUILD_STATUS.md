@@ -1,4 +1,10 @@
-# Build status — December 15, 2026
+# Build status
+
+## Track Adventure 2.0.0 · build 21
+
+The local test run passed eight functional suites, three collision replays, the asset checks and ten touch checks. The new course suite passed 285 checks across all 15 tracks, including air time, ring clearance, landing boosts, both bridge routes, lap changes and shield interactions. An automated driver and seven AI rivals finished three laps on every course on Hard.
+
+The preview was checked on Metal in one-, two- and four-player views. Phone and tablet layouts were rendered on Mac. These checks do not cover play on physical mobile devices or distribution through TestFlight.
 
 ## Race Day 1.8.0 · build 20
 

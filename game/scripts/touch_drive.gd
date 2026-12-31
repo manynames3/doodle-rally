@@ -54,7 +54,7 @@ func _input(event: InputEvent) -> void:
 			var key := _hit(_local_point(event.position))
 			if not key.is_empty():
 				fingers[event.index] = key
-				if key in ["boost", "item", "reset"]: pending[key] = true
+				if key in ["boost", "item", "reset"] or (key == "drift" and hud.sim.racers[0].air_left > 0): pending[key] = true
 	elif event is InputEventScreenDrag and fingers.get(event.index, "") in ["left", "right", "neutral"]:
 		var target := _hit(_local_point(event.position))
 		fingers[event.index] = target if target in ["left", "right"] else "neutral"
@@ -95,7 +95,9 @@ func _draw() -> void:
 			draw_polyline(PackedVector2Array([at+Vector2(-14*side,-30), at+Vector2(17*side,0), at+Vector2(-14*side,30)]), ink, 13, true)
 		else:
 			var caption: String = key.to_upper()
-			if key == "drift" and driver.drifting:
+			if key == "drift" and driver.air_left > 0:
+				caption = "TRICK"
+			elif key == "drift" and driver.drifting:
 				if driver.drift >= Sim.MINI_CHARGE: caption = "RELEASE"
 				draw_arc(at, radius-8, -PI/2, TAU*clampf(float(driver.drift)/Sim.SUPER_CHARGE,0,1)-PI/2,64,INK,6,true)
 			draw_string(FONT, at+Vector2(-74,11), caption, HORIZONTAL_ALIGNMENT_CENTER, 148, 25 if key == "reset" else 33, ink)

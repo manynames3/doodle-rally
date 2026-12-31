@@ -6,7 +6,7 @@
 2. Push a tag such as `v1.5.0`.
 3. The **Mac build** workflow exports the Universal app and attaches its ZIP to the GitHub Release. The **Linux and Windows builds** workflow exports both, smoke tests them and attaches a `.tar.gz` and a `.zip` to the same release.
 
-Every push also runs the **Tests** workflow: the seven functional suites, the collision replays, and a Forward+ render smoke test on a software Vulkan driver.
+Every push also runs the **Tests** workflow: the eight functional suites, the collision replays, and a Forward+ render smoke test on a software Vulkan driver.
 
 ## Notarization (optional, not yet exercised)
 
@@ -39,7 +39,7 @@ Use Xcode, XcodeGen, FFmpeg and Godot 4.7.2 with its macOS and iOS templates. Se
 python3 tools/apple/prepare.py mac
 python3 tools/apple/prepare.py ios
 "$GODOT" --headless --path game --script res://tests/test_touch.gd -- --qa --qa-touch
-export RALLY_BUNDLE="$PWD/builds/Doodle Rally 1.8.0.app"
+export RALLY_BUNDLE="$PWD/builds/Doodle Rally 2.0.0.app"
 cd builds/apple
 xcodebuild -project DoodleRally.xcodeproj -scheme DoodleRally -configuration Release \
   -destination 'generic/platform=macOS' -archivePath "$PWD/RallyClub-Mac.xcarchive" \

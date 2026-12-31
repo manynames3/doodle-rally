@@ -3,20 +3,20 @@ extends RefCounted
 const NAMES := ["Zizi", "Luna", "Milo", "Biscuit", "Mochi", "Pumpkin", "Mak-Doong", "Nori"]
 const STYLES := ["All-rounder", "Balanced", "Speedster", "Power", "Drifter", "Trickster", "Technical", "Technical"]
 const COLORS := [Color("ed4b45"), Color("38b9ef"), Color("f16dab"), Color("ffa52c"), Color("a065ed"), Color("6ddd72"), Color("f8d74e"), Color("efbf3c")]
-# Fifteen tracks: four scenery themes (0 desk, 1 alpine quarry, 2 neon city,
-# 3 seaside), each on three road layouts, plus reversed runs. Track id = index.
+# Each track has its own driving curve. Theme and original scenery seed
+# remain independent of that geometry. Rewind variants start in reverse.
 const COURSES := ["Desktop Dojo", "Block Quarry", "Glitch Core",
 	"Eraser Esses", "Pinecone Pass", "Neon Switchback",
 	"Sticky Note Sprint", "Lakeside Sweep", "Packet Drift",
 	"Eraser Rewind", "Lakeside Rewind", "Neon Rewind",
 	"Sandcastle Shore", "Palm Bay Loop", "Lighthouse Sprint"]
-const TAGLINES := ["Draw. Race. Repeat.", "Climb higher. Go further.", "Warp. Drift. Survive.",
-	"Zig, zag, no smudges.", "Tight turns, tall pines.", "Every corner a light show.",
-	"Long sweeps, quick notes.", "Big bends by the water.", "Fast lines, low latency.",
-	"The esses, backwards.", "The sweep, the other way.", "The switchback, flipped.",
-	"Sun, sand, full throttle.", "Palms on every bend.", "Race the tide home."]
+const TAGLINES := ["Jump the rolling pencil.", "Outrun the boulders.", "Thread the laser sweep.",
+	"Duck the bouncing eraser.", "Clear the timber run.", "Dodge the patrol drones.",
+	"Take the Page Turn.", "Cross the waterfall ridge.", "Fly the data ring.",
+	"Beat the eraser bounce.", "Run the cliff edge.", "Ride the light rail.",
+	"Skip the crab crossing.", "Race the breaking wave.", "Jump the tide home."]
 const THEME := [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 3, 3, 3]
-const LAYOUT := [0, 0, 0, 1, 1, 1, 2, 2, 2, 1, 2, 1, 0, 1, 2]
+const SCENERY_SEED := [0, 0, 0, 1, 1, 1, 2, 2, 2, 1, 2, 1, 0, 1, 2]
 const REVERSED := [false, false, false, false, false, false, false, false, false, true, true, true, false, false, false]
 const CUPS := ["Paw Cup", "Whisker Cup", "Tail Cup", "Zoomies Cup", "Seaside Cup"]
 # The cup whose podium opens each cup (-1: open from the start). The Seaside
@@ -44,7 +44,7 @@ const SKILL_TIPS := {
 	"supers":"Hold a drift until the gauge turns gold, then release.",
 	"pads":"Drive over the boost strips on the road.",
 	"items":"Collect and use items to free your slot for another.",
-	"clean":"Finish a lap without hitting a fence or resetting.",
+	"clean":"Finish a lap without hitting a fence, a course hazard or resetting.",
 	"drafts":"Follow close behind a moving rival for one second."}
 const STAR_PAINTS := {4:5, 5:20, 6:45}
 
